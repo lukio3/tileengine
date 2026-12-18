@@ -21,7 +21,7 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 		// Validate each zone
 		for i, zone := range tile.Zones {
 			// Rule 3: Zone should have a valid feature type
-			validTypes := []Feature{FeatureCity, FeatureRoad, FeatureField, FeatureMonastery, FeatureBlank, FeatureRiver}
+			validTypes := []Feature{FeatureCity, FeatureRoad, FeatureField, FeatureMonastery, FeatureBlank, FeatureRiver, FeatureFog}
 			isValidType := false
 			for _, vt := range validTypes {
 				if zone.Type == vt {
@@ -37,6 +37,14 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 			// only Mid segments, on one side (a spring or lake) or two.
 			if zone.Type == FeatureRiver {
 				if err := validateRiverZone(zone); err != nil {
+					return fmt.Errorf("catalog '%s': tile '%s' zone %d: %v", catalogName, tileID, i, err)
+				}
+			}
+
+			// Rule 11: Fog covers the whole tile: it is the tile's only
+			// zone and touches all four sides along their full length.
+			if zone.Type == FeatureFog {
+				if err := validateFogZone(tile); err != nil {
 					return fmt.Errorf("catalog '%s': tile '%s' zone %d: %v", catalogName, tileID, i, err)
 				}
 			}
@@ -148,6 +156,27 @@ func validateRiverZone(zone FeatureZone) error {
 	}
 	if len(zone.Edges) == 2 && zone.Edges[0] == zone.Edges[1] {
 		return fmt.Errorf("a river can't touch %s twice", zone.Edges[0])
+	}
+	return nil
+}
+
+func validateFogZone(tile Tile) error {
+	if len(tile.Zones) != 1 {
+		return fmt.Errorf("fog must be a tile's only zone")
+	}
+	zone := tile.Zones[0]
+	if zone.Center || zone.Bonus != nil {
+		return fmt.Errorf("fog can't be a centre zone or carry a bonus")
+	}
+	want := map[EdgeSegment]bool{NorthFull: true, EastFull: true, SouthFull: true, WestFull: true}
+	if len(zone.Edges) != len(want) {
+		return fmt.Errorf("fog must touch all four sides along their full length")
+	}
+	for _, seg := range zone.Edges {
+		if !want[seg] {
+			return fmt.Errorf("fog must touch all four sides along their full length, not %s", seg)
+		}
+		delete(want, seg)
 	}
 	return nil
 }
