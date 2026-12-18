@@ -1701,6 +1701,9 @@ func (gb *GameBoard) EndTurn() (scored, final []ScoringEvent, err error) {
 	if gb.State != GameStatePlaying {
 		return nil, nil, fmt.Errorf("game is not in progress")
 	}
+	if gb.Turn.Phase == PhaseDragon {
+		return nil, nil, fmt.Errorf("cannot end turn while the dragon is moving")
+	}
 	if gb.Turn.Phase != PhaseMeeple && gb.Turn.Phase != PhaseScore {
 		return nil, nil, fmt.Errorf("cannot end turn during phase: %s (place a tile first)", gb.Turn.Phase)
 	}
