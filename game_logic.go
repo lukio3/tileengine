@@ -539,6 +539,11 @@ type GameBoard struct {
 	DragonMoves      []Direction `json:"validDragonMoves,omitempty"`
 	FairyMoves       []int       `json:"validFairyMoves,omitempty"`
 	PrincessRemovals []int       `json:"validPrincessRemovals,omitempty"`
+	// The Smelly Swamp Man's choices, filled in the same way: where the
+	// current player may put him in his own step (ValidSwampManSpots), and
+	// where they may move him instead of a meeple (ValidSwampManMoves).
+	SwampManSpots []MeepleSpot `json:"validSwampManSpots,omitempty"`
+	SwampManMoves []MeepleSpot `json:"validSwampManMoves,omitempty"`
 	// ExpansionState is each expansion's own saved state, keyed by
 	// expansion ID, for expansions whose rules keep track of something
 	// beyond tiles and meeples. Expansions read and write it with
@@ -1951,6 +1956,8 @@ func (gb *GameBoard) GameStateResponse() *GameBoard {
 		DragonMoves:           gb.ValidDragonMoves(),
 		FairyMoves:            gb.ValidFairyMoves(),
 		PrincessRemovals:      gb.ValidPrincessRemovals(),
+		SwampManSpots:         gb.ValidSwampManSpots(),
+		SwampManMoves:         gb.ValidSwampManMoves(),
 	}
 }
 
