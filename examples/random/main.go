@@ -4,6 +4,7 @@
 //	go run ./examples/random -players 3 -seed 7
 //	go run ./examples/random -players 3 -seed 7 -expansions river
 //	go run ./examples/random -players 3 -seed 7 -expansions princess-dragon
+//	go run ./examples/random -players 3 -seed 7 -expansions wild-bald-guy
 package main
 
 import (
@@ -68,7 +69,16 @@ func main() {
 			must(err)
 		}
 
-		switch knights, fairy := b.ValidPrincessRemovals(), b.ValidFairyMoves(); {
+		// The Wild Bald Guy: after a fog tile (or when he is waiting for
+		// this player), he must be put on an open city or road first.
+		if b.Turn.Phase == tileengine.PhaseBaldGuy {
+			spots := b.ValidBaldGuySpots()
+			must(b.PlaceBaldGuy(pid, spots[rng.Intn(len(spots))]))
+		}
+
+		switch knights, fairy, bald := b.ValidPrincessRemovals(), b.ValidFairyMoves(), b.ValidBaldGuyMoves(); {
+		case len(bald) > 0 && rng.Float64() < 0.5:
+			must(b.MoveBaldGuy(pid, bald[rng.Intn(len(bald))]))
 		case len(knights) > 0 && rng.Float64() < 0.5:
 			must(b.PrincessRemoveKnight(pid, knights[rng.Intn(len(knights))]))
 		case len(fairy) > 0 && rng.Float64() < 0.1:
@@ -94,9 +104,12 @@ func main() {
 
 // printBoard draws one character per tile: M monastery, C city, ~ river,
 // + road, . field. With the princess and dragon expansion, D marks the
-// dragon, F the fairy and V a volcano.
+// dragon, F the fairy and V a volcano. With the Wild Bald Guy, B marks his
+// tile and # a fog tile.
 func printBoard(b *tileengine.GameBoard) {
 	state, err := b.PrincessDragon()
+	must(err)
+	baldGuy, err := b.BaldGuy()
 	must(err)
 	minX, maxX, minY, maxY := 0, 0, 0, 0
 	at := map[tileengine.Coord]tileengine.Tile{}
@@ -111,6 +124,10 @@ func printBoard(b *tileengine.GameBoard) {
 			c := tileengine.Coord{X: x, Y: y}
 			t, ok := at[c]
 			switch {
+			case baldGuy.At != nil && baldGuy.At.Coord == c:
+				row.WriteString("B")
+			case ok && t.ID == tileengine.WildBaldGuyFogTileID:
+				row.WriteString("#")
 			case state.Dragon != nil && *state.Dragon == c:
 				row.WriteString("D")
 			case state.Fairy != nil && *state.Fairy == c:
