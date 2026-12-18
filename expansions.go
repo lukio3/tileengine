@@ -36,7 +36,7 @@ type Expansion struct {
 // Each is optional. When a game has several expansions they run in the
 // order GameConfig.Expansions lists them, and the first error wins.
 //
-// Deal, CanPlace and CanPlaceMeeple only check or set up; Draw, AfterPlace,
+// Deal, CanPlace, CanPlaceMeeple and MeepleTiles only check or set up; Draw, AfterPlace,
 // TurnStart and FeatureScored act during play and may change the board, as
 // each one's comment says. A game with no expansions runs none of them.
 type ExpansionRules struct {
@@ -56,6 +56,12 @@ type ExpansionRules struct {
 	// zoneIndex of the tile at coord, once the core rules allow it. Return
 	// an error to refuse. It must not change the board.
 	CanPlaceMeeple func(gb *GameBoard, playerID string, coord Coord, zoneIndex int) error
+	// MeepleTiles lists tiles on the board, besides the one just placed,
+	// where the current player may put a meeple this turn. It is asked in
+	// the meeple phase. On those tiles the usual rules still apply, and a
+	// meeple may not go on a finished feature either. It must not change
+	// the board.
+	MeepleTiles func(gb *GameBoard) []Coord
 
 	// Draw runs each time a tile is taken off the draw pile for a rack,
 	// with the tile's key. Return true to deal it as usual. Return false to
@@ -351,6 +357,7 @@ type placeSnapshot struct {
 	lastPlacedTile        *Coord
 	validPlacements       map[string][]ValidPlacement
 	validMeeplePlacements []int
+	validMeepleSpots      []MeepleSpot
 	expansionState        map[string]json.RawMessage
 }
 
@@ -365,6 +372,7 @@ func (gb *GameBoard) snapshotPlace(player *Player) *placeSnapshot {
 		lastPlacedTile:        gb.LastPlacedTile,
 		validPlacements:       gb.ValidPlacements,
 		validMeeplePlacements: gb.ValidMeeplePlacements,
+		validMeepleSpots:      gb.ValidMeepleSpots,
 	}
 	if player != nil {
 		s.rack = slices.Clone(player.TileRack)
@@ -381,10 +389,12 @@ func (gb *GameBoard) snapshotPlace(player *Player) *placeSnapshot {
 // afterPlace runs every expansion's AfterPlace rule for the tile just
 // placed at coord, undoing the placement if one fails.
 func (gb *GameBoard) afterPlace(coord Coord, tile Tile, player *Player, snap *placeSnapshot) error {
+	ran := false
 	for _, r := range gb.actingRules() {
 		if r.AfterPlace == nil {
 			continue
 		}
+		ran = true
 		if err := r.AfterPlace(gb, coord, tile); err != nil {
 			if snap != nil {
 				if player != nil {
@@ -397,12 +407,28 @@ func (gb *GameBoard) afterPlace(coord Coord, tile Tile, player *Player, snap *pl
 				gb.LastPlacedTile = snap.lastPlacedTile
 				gb.ValidPlacements = snap.validPlacements
 				gb.ValidMeeplePlacements = snap.validMeeplePlacements
+				gb.ValidMeepleSpots = snap.validMeepleSpots
 				gb.ExpansionState = snap.expansionState
 			}
 			return err
 		}
 	}
+	if ran {
+		gb.refreshMeepleMoves()
+	}
 	return nil
+}
+
+// refreshMeepleMoves works out the meeple legal-move lists again, for the
+// meeple phase, after an expansion has changed the board or the turn.
+func (gb *GameBoard) refreshMeepleMoves() {
+	if gb.Turn.Phase != PhaseMeeple {
+		gb.ValidMeeplePlacements = nil
+		gb.ValidMeepleSpots = nil
+		return
+	}
+	gb.ValidMeeplePlacements = gb.GetValidMeeplePlacementsForPlayer()
+	gb.ValidMeepleSpots = gb.extraValidMeepleSpots()
 }
 
 // turnStart runs every expansion's TurnStart rule for the player whose
@@ -496,4 +522,128 @@ func (gb *GameBoard) SaveExpansionState(id string, v any) error {
 	}
 	gb.ExpansionState[id] = raw
 	return nil
+}
+
+// MeepleSpot is a zone of a tile on the board where a meeple may go.
+type MeepleSpot struct {
+	Coord     Coord `json:"coord"`
+	ZoneIndex int   `json:"zoneIndex"`
+}
+
+// extraMeepleTiles lists the tiles, other than the one just placed, that
+// the expansions' MeepleTiles rules open up this turn: each once, in the
+// order the tiles were placed.
+func (gb *GameBoard) extraMeepleTiles() []Coord {
+	if gb.Turn.Phase != PhaseMeeple || gb.LastPlacedTile == nil {
+		return nil
+	}
+	var asked map[Coord]bool
+	for _, r := range gb.actingRules() {
+		if r.MeepleTiles == nil {
+			continue
+		}
+		for _, c := range r.MeepleTiles(gb) {
+			if asked == nil {
+				asked = make(map[Coord]bool)
+			}
+			asked[c] = true
+		}
+	}
+	if len(asked) == 0 {
+		return nil
+	}
+	var out []Coord
+	for _, placed := range gb.Tiles {
+		if asked[placed.Coord] && placed.Coord != *gb.LastPlacedTile {
+			out = append(out, placed.Coord)
+		}
+	}
+	return out
+}
+
+// isFeatureFinished reports whether a city, road or monastery is finished.
+// Fields never are.
+func (gb *GameBoard) isFeatureFinished(group *FeatureGroup) bool {
+	switch group.Type {
+	case FeatureCity:
+		return gb.IsCityComplete(group)
+	case FeatureRoad:
+		return gb.IsRoadComplete(group)
+	case FeatureMonastery:
+		return gb.IsMonasteryComplete(group)
+	}
+	return false
+}
+
+// GetValidMeepleSpotsForPlayer lists every spot where the current player
+// may put a meeple now: the zones GetValidMeeplePlacementsForPlayer gives
+// on the tile just placed, then those on any other tile an expansion opens
+// up this turn, in the order the tiles were placed. PlaceMeeple accepts
+// exactly these.
+func (gb *GameBoard) GetValidMeepleSpotsForPlayer() []MeepleSpot {
+	zones := gb.GetValidMeeplePlacementsForPlayer()
+	if gb.LastPlacedTile == nil {
+		return nil
+	}
+	spots := make([]MeepleSpot, 0, len(zones))
+	for _, z := range zones {
+		spots = append(spots, MeepleSpot{Coord: *gb.LastPlacedTile, ZoneIndex: z})
+	}
+	spots = append(spots, gb.otherMeepleSpots()...)
+	if len(spots) == 0 {
+		return nil
+	}
+	return spots
+}
+
+// extraValidMeepleSpots is GetValidMeepleSpotsForPlayer when an expansion
+// opens up other tiles, and nil otherwise, for the ValidMeepleSpots field.
+func (gb *GameBoard) extraValidMeepleSpots() []MeepleSpot {
+	if len(gb.extraMeepleTiles()) == 0 {
+		return nil
+	}
+	return gb.GetValidMeepleSpotsForPlayer()
+}
+
+// otherMeepleSpots lists the legal spots on the tiles an expansion opens
+// up, other than the one just placed, with one feature map for them all.
+func (gb *GameBoard) otherMeepleSpots() []MeepleSpot {
+	tiles := gb.extraMeepleTiles()
+	if len(tiles) == 0 || gb.State != GameStatePlaying {
+		return nil
+	}
+	player, ok := gb.Players[gb.Turn.PlayerID]
+	if !ok || player.Meeples <= 0 {
+		return nil
+	}
+	groupOf := make(map[zoneRef]*FeatureGroup)
+	finished := make(map[*FeatureGroup]bool)
+	for _, g := range gb.featuresInBoardOrder() {
+		for _, z := range g.Zones {
+			groupOf[zoneRef{z.Coord, z.ZoneIndex}] = g
+		}
+	}
+	var spots []MeepleSpot
+	for _, c := range tiles {
+		placed := gb.tileMap[c]
+		for zi, zone := range placed.Tile.Zones {
+			if zone.Type == FeatureRiver {
+				continue
+			}
+			g := groupOf[zoneRef{c, zi}]
+			if g == nil || len(g.Meeples) > 0 {
+				continue
+			}
+			done, seen := finished[g]
+			if !seen {
+				done = gb.isFeatureFinished(g)
+				finished[g] = done
+			}
+			if done || gb.expansionsAllowMeeple(gb.Turn.PlayerID, c, zi) != nil {
+				continue
+			}
+			spots = append(spots, MeepleSpot{Coord: c, ZoneIndex: zi})
+		}
+	}
+	return spots
 }

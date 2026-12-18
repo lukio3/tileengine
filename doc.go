@@ -26,7 +26,8 @@
 // An expansion is a registered set of extra tiles, and optionally rules,
 // that a game switches on in GameConfig.Expansions. Its rules are hooks
 // (ExpansionRules): Deal sets up the board; CanPlace and CanPlaceMeeple
-// limit where tiles and meeples may go; Draw, AfterPlace, TurnStart and
+// limit where tiles and meeples may go; MeepleTiles opens up other tiles
+// for a meeple (see GetValidMeepleSpotsForPlayer); Draw, AfterPlace, TurnStart and
 // FeatureScored act during play. An expansion can save state of its own
 // with the board (SaveExpansionState). The
 // river expansion (RiverExpansion) is built in: 12 river tiles laid from a
