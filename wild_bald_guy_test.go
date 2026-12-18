@@ -203,3 +203,36 @@ func TestWildBaldGuyGamesEnd(t *testing.T) {
 	assert.Positive(t, total.movedBald)
 	assert.Positive(t, total.zeroed)
 }
+
+// Every mix of the built-in expansions plays to the end with every meeple
+// accounted for and no score below zero.
+func TestEveryExpansionMix(t *testing.T) {
+	all := []string{RiverExpansionID, PrincessDragonExpansionID, WildBaldGuyExpansionID}
+	for mask := 1; mask < 1<<len(all); mask++ {
+		var ids []string
+		for i, id := range all {
+			if mask&(1<<i) != 0 {
+				ids = append(ids, id)
+			}
+		}
+		for seed := int64(0); seed < 30; seed++ {
+			b := gameWith(t, seed, ids...)
+			require.NoError(t, b.StartGame())
+			start := map[string]int{}
+			for id, p := range b.Players {
+				start[id] = p.Meeples
+			}
+			wbgPlay(t, b, seed)
+			for id, p := range b.Players {
+				onBoard := 0
+				for _, m := range b.Meeples {
+					if m.Active && m.PlayerID == id {
+						onBoard++
+					}
+				}
+				assert.Equal(t, start[id], p.Meeples+onBoard, "%v seed %d: %s's meeples", ids, seed, id)
+				assert.GreaterOrEqual(t, p.TotalScore, 0)
+			}
+		}
+	}
+}

@@ -27,14 +27,18 @@
 // that a game switches on in GameConfig.Expansions. Its rules are hooks
 // (ExpansionRules): Deal sets up the board; CanPlace and CanPlaceMeeple
 // limit where tiles and meeples may go; MeepleTiles opens up other tiles
-// for a meeple (see GetValidMeepleSpotsForPlayer); Draw, AfterPlace, TurnStart and
-// FeatureScored act during play. An expansion can save state of its own
-// with the board (SaveExpansionState). Two expansions are built in: the
+// for a meeple (see GetValidMeepleSpotsForPlayer); Draw, AfterPlace, TurnStart,
+// FeatureScored and MeepleStep act during play, and FeaturePoints can change
+// what a feature scores. An expansion can save state of its own
+// with the board (SaveExpansionState). Three expansions are built in: the
 // river expansion (RiverExpansion), 12 river tiles laid from a spring before
 // any other tile, and the princess and dragon expansion
 // (PrincessDragonExpansion), with a dragon that eats meeples (MoveDragon), a
 // fairy that guards them (MoveFairy), princesses that send knights home
-// (PrincessRemoveKnight) and magic portals. CatalogFor returns the tiles a game is
+// (PrincessRemoveKnight) and magic portals, and the Wild Bald Guy
+// (WildBaldGuyExpansion), with fog tiles that fit anywhere (FeatureFog) and
+// a figure who makes any city or road he is in score nothing (PlaceBaldGuy,
+// MoveBaldGuy). CatalogFor returns the tiles a game is
 // played with, the catalog plus its expansions; set GameBoard.TileCatalog
 // from it after loading a saved game, then call RebuildTileMap.
 package tileengine
