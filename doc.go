@@ -23,9 +23,12 @@
 // register your own with RegisterTileCatalog and name it in GameConfig.
 // Point values live in GameConfig.Scoring.
 //
-// An expansion is a registered set of extra tiles, and optionally rules
-// (ExpansionRules: setting up the deal, and limits on where tiles and
-// meeples may go), that a game switches on in GameConfig.Expansions. The
+// An expansion is a registered set of extra tiles, and optionally rules,
+// that a game switches on in GameConfig.Expansions. Its rules are hooks
+// (ExpansionRules): Deal sets up the board; CanPlace and CanPlaceMeeple
+// limit where tiles and meeples may go; Draw, AfterPlace, TurnStart and
+// FeatureScored act during play. An expansion can save state of its own
+// with the board (SaveExpansionState). The
 // river expansion (RiverExpansion) is built in: 12 river tiles laid from a
 // spring before any other tile. CatalogFor returns the tiles a game is
 // played with, the catalog plus its expansions; set GameBoard.TileCatalog

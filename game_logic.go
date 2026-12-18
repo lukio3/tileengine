@@ -518,9 +518,10 @@ type GameBoard struct {
 	// beyond tiles and meeples. Expansions read and write it with
 	// LoadExpansionState and SaveExpansionState. It is left out of the JSON
 	// when empty, so games that don't use it save exactly as before.
-	ExpansionState map[string]json.RawMessage `json:"expansionState,omitempty"`
-	rng            *rand.Rand                 `json:"-"` // Optional RNG for deterministic testing
-	dealtPile      []string                   `json:"-"` // the pile as NewGameBoardWithConfig dealt it, so SetRNG can tell it was not changed
+	ExpansionState  map[string]json.RawMessage `json:"expansionState,omitempty"`
+	rng             *rand.Rand                 `json:"-"` // Optional RNG for deterministic testing
+	dealtPile       []string                   `json:"-"` // the pile as NewGameBoardWithConfig dealt it, so SetRNG can tell it was not changed
+	turnStartEvents []ScoringEvent             // TurnStart scoring waiting for EndTurn to report it
 }
 
 // FeatureGroup represents a single connected feature (e.g., a city or road)
@@ -960,11 +961,11 @@ func (gb *GameBoard) DrawTile() error {
 		return fmt.Errorf("no more tiles to draw")
 	}
 	tileID := gb.DrawPile[0]
-	gb.DrawPile = gb.DrawPile[1:]
-	_, ok := gb.TileCatalog[tileID]
-	if !ok {
+	if _, ok := gb.TileCatalog[tileID]; !ok {
+		gb.DrawPile = gb.DrawPile[1:]
 		return fmt.Errorf("tile ID not found: %s", tileID)
 	}
+	gb.nextTile()
 	return nil
 }
 
@@ -989,12 +990,10 @@ func (gb *GameBoard) PopulateTileRacks() {
 
 			// Only add a tile if this player doesn't have enough yet
 			if len(player.TileRack) < targetSize && len(gb.DrawPile) > 0 {
-				tileID := gb.DrawPile[0]
-				tile, ok := gb.TileCatalog[tileID]
+				tile, ok := gb.nextTile()
 				if !ok {
 					break
 				}
-				gb.DrawPile = gb.DrawPile[1:]
 				player.TileRack = append(player.TileRack, tile)
 			}
 		}
@@ -1013,12 +1012,10 @@ func (gb *GameBoard) FillPlayerTileRack(playerID string) {
 
 	// Fill up to target size
 	for currentSize < targetSize && len(gb.DrawPile) > 0 {
-		tileID := gb.DrawPile[0]
-		tile, ok := gb.TileCatalog[tileID]
+		tile, ok := gb.nextTile()
 		if !ok {
 			break
 		}
-		gb.DrawPile = gb.DrawPile[1:]
 		player.TileRack = append(player.TileRack, tile)
 		currentSize++
 	}
@@ -1518,6 +1515,7 @@ func (gb *GameBoard) AdvanceTurn() []ScoringEvent {
 		gb.Index = (gb.Index + 1) % len(gb.Order)
 		gb.Turn.PlayerID = gb.Order[gb.Index]
 		gb.Turn.Phase = PhaseDraw
+		gb.turnStart(gb.Turn.PlayerID)
 	}
 	return nil // No scoring events in normal turn advancement
 }
@@ -1543,8 +1541,10 @@ func (gb *GameBoard) PlaceTile(coord Coord, tile Tile) error {
 	}
 
 	// Apply validations for properly started games
+	var player *Player
+	var snap *placeSnapshot
 	if gb.State == GameStatePlaying && len(gb.Order) > 0 && len(gb.Players) > 0 {
-		player := gb.Players[gb.Turn.PlayerID]
+		player = gb.Players[gb.Turn.PlayerID]
 		if player == nil || len(player.TileRack) == 0 {
 			// Nothing in the rack to check the tile against; only the board
 			// rules apply. Not reachable in normal play.
@@ -1568,6 +1568,7 @@ func (gb *GameBoard) PlaceTile(coord Coord, tile Tile) error {
 				return err
 			}
 			// Remove exactly the rack tile that matched, then refill.
+			snap = gb.snapshotPlace(player)
 			player.TileRack = append(player.TileRack[:index], player.TileRack[index+1:]...)
 			gb.FillPlayerTileRack(gb.Turn.PlayerID)
 			tile = own
@@ -1577,6 +1578,9 @@ func (gb *GameBoard) PlaceTile(coord Coord, tile Tile) error {
 	if _, exists := gb.tileMap[coord]; exists {
 		return fmt.Errorf("tile already exists at %v", coord)
 	}
+	if snap == nil {
+		snap = gb.snapshotPlace(nil)
+	}
 	placed := PlacedTile{Coord: coord, Tile: tile, PlacedBy: gb.Turn.PlayerID}
 	gb.tileMap[coord] = placed
 	gb.Tiles = append(gb.Tiles, placed)
@@ -1585,7 +1589,7 @@ func (gb *GameBoard) PlaceTile(coord Coord, tile Tile) error {
 	gb.LastPlacedTile = &coord
 
 	_ = gb.AdvanceTurn() // Ignore any end-game scoring events here
-	return nil
+	return gb.afterPlace(coord, tile, player, snap)
 }
 
 // PlaceTileByID places a tile from playerID's rack at coord, turned
@@ -1669,8 +1673,9 @@ func sameShape(a, b Tile) bool {
 // finished, then passes play to the next player (straight to their place
 // phase) or, when every rack is empty, ends the game.
 //
-// scored holds this turn's scoring; final holds the end-of-game scoring and
-// is only set on the turn that ends the game.
+// scored holds this turn's scoring, followed by any points an expansion
+// gives as the next player's turn begins; final holds the end-of-game
+// scoring and is only set on the turn that ends the game.
 func (gb *GameBoard) EndTurn() (scored, final []ScoringEvent, err error) {
 	if gb.State != GameStatePlaying {
 		return nil, nil, fmt.Errorf("game is not in progress")
@@ -1681,7 +1686,10 @@ func (gb *GameBoard) EndTurn() (scored, final []ScoringEvent, err error) {
 	gb.ValidMeeplePlacements = nil
 	scored = gb.ScoreCompletedFeatures()
 	gb.Turn.Phase = PhaseEnd
+	gb.turnStartEvents = nil
 	final = gb.AdvanceTurn()
+	scored = append(scored, gb.turnStartEvents...)
+	gb.turnStartEvents = nil
 	if gb.State == GameStatePlaying {
 		gb.AdvanceTurn() // draw -> place
 	}
@@ -1736,6 +1744,7 @@ func (gb *GameBoard) DiscardUnplayableTile(playerID string, tileID string) (fina
 	gb.LastPlacedTile = nil
 	gb.Turn.Phase = PhaseEnd
 	final = gb.AdvanceTurn()
+	gb.turnStartEvents = nil // scored, but this call has no list to report them in
 	if gb.State == GameStatePlaying {
 		gb.AdvanceTurn() // draw -> place
 	}
@@ -2287,6 +2296,7 @@ func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
 			}
 			scoringEvents = append(scoringEvents, event)
 		}
+		scoringEvents = append(scoringEvents, gb.featureScored(group, false)...)
 
 		// Return all meeples in the group
 		for _, m := range group.Meeples {
@@ -2453,6 +2463,7 @@ func (gb *GameBoard) ScoreIncompleteFeatures() []ScoringEvent {
 				scoringEvents = append(scoringEvents, event)
 			}
 		}
+		scoringEvents = append(scoringEvents, gb.featureScored(group, true)...)
 
 		// At game end, meeples remain on the board (consistent with Board Game Arena)
 		// They stay active for display purposes but are not returned to players
