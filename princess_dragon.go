@@ -350,7 +350,7 @@ func (gb *GameBoard) MoveDragon(playerID string, dir Direction) (eaten []int, er
 	if err := gb.savePrincessDragon(s); err != nil {
 		return eaten, err
 	}
-	gb.refreshMeepleMoves()
+	gb.ReachMeepleStep()
 	return eaten, nil
 }
 
