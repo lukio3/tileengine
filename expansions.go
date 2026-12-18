@@ -93,6 +93,22 @@ type ExpansionRules struct {
 	// has a meeple on it, including one at game end that scores no points.
 	// It may change scores; events it returns follow the feature's own.
 	FeatureScored func(gb *GameBoard, group *FeatureGroup, final bool) []ScoringEvent
+	// FeaturePoints may change what a city, road or monastery scores. It
+	// runs just before the points are given to the players with the most
+	// meeples there, during play (final false) or at the end of the game
+	// (final true), with the points the core rules give; it returns the
+	// points to give instead. Several expansions' rules run in turn, each
+	// given the last one's answer. It must not change the board, and may be
+	// asked about the same feature more than once.
+	FeaturePoints func(gb *GameBoard, group *FeatureGroup, final bool, points int) int
+	// MeepleStep runs each time a turn reaches its meeple step: after a
+	// tile is placed and every AfterPlace rule has run, if the turn is then
+	// in the meeple phase, and again whenever an expansion hands a turn
+	// back to the meeple phase after a step of its own (such as the
+	// dragon's journey), by calling ReachMeepleStep. It may change the
+	// board, including the turn's phase, to give the turn another step
+	// first. The meeple legal-move lists are worked out after it runs.
+	MeepleStep func(gb *GameBoard)
 }
 
 // ExpansionRef switches one expansion on in a GameConfig.
@@ -413,10 +429,56 @@ func (gb *GameBoard) afterPlace(coord Coord, tile Tile, player *Player, snap *pl
 			return err
 		}
 	}
+	if gb.Turn.Phase == PhaseMeeple && gb.hasMeepleStep() {
+		gb.meepleStep()
+		ran = true
+	}
 	if ran {
 		gb.refreshMeepleMoves()
 	}
 	return nil
+}
+
+func (gb *GameBoard) hasMeepleStep() bool {
+	for _, r := range gb.actingRules() {
+		if r.MeepleStep != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (gb *GameBoard) meepleStep() {
+	for _, r := range gb.actingRules() {
+		if r.MeepleStep == nil {
+			continue
+		}
+		r.MeepleStep(gb)
+		if gb.Turn.Phase != PhaseMeeple {
+			return // a rule gave the turn a step of its own first
+		}
+	}
+}
+
+// ReachMeepleStep is for an expansion that gives a turn a step of its own
+// before the meeple step (such as the dragon's journey): call it after
+// setting the turn back to PhaseMeeple. It runs every expansion's
+// MeepleStep rule and works out the meeple legal-move lists again.
+func (gb *GameBoard) ReachMeepleStep() {
+	if gb.Turn.Phase == PhaseMeeple {
+		gb.meepleStep()
+	}
+	gb.refreshMeepleMoves()
+}
+
+// featurePoints runs every expansion's FeaturePoints rule for group.
+func (gb *GameBoard) featurePoints(group *FeatureGroup, final bool, points int) int {
+	for _, r := range gb.actingRules() {
+		if r.FeaturePoints != nil {
+			points = r.FeaturePoints(gb, group, final, points)
+		}
+	}
+	return points
 }
 
 // refreshMeepleMoves works out the meeple legal-move lists again, for the

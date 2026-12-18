@@ -2344,6 +2344,7 @@ func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
 		case FeatureMonastery:
 			points = rules.Monastery
 		}
+		points = gb.featurePoints(group, false, points)
 
 		// Apply scoring to players and create scoring events
 		for _, playerID := range majorityOwners {
@@ -2494,6 +2495,9 @@ func (gb *GameBoard) ScoreIncompleteFeatures() []ScoringEvent {
 			points = len(touchedCities) * rules.FieldCity
 		default:
 			continue
+		}
+		if group.Type != FeatureField {
+			points = gb.featurePoints(group, true, points)
 		}
 
 		// Majority scoring, owners in turn order
