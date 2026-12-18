@@ -32,9 +32,18 @@ import (
 //     goes where there is a tile. It stops early if it has nowhere to go.
 //     Every meeple on a tile it enters is eaten: it goes back to its owner,
 //     unscored. Then the turn goes on to the meeple step as usual.
+//   - The fairy: instead of placing a meeple, a player may move the fairy
+//     to one of their own meeples on the board (MoveFairy,
+//     ValidFairyMoves); it takes the turn's meeple step. The dragon may
+//     not enter the fairy's tile. When a player's turn begins with the
+//     fairy beside one of their meeples, they score 1 point. When the
+//     feature that meeple stands on is scored, during play or at the end
+//     of the game, its owner scores 3 more points, even if the feature
+//     itself scores nothing; the meeple goes home and the fairy stays
+//     where it is, beside no one, until it is moved again.
 //
-// While the dragon moves, the turn is in PhaseDragon. Its position and
-// the journey so far are saved with the game (PrincessDragon).
+// While the dragon moves, the turn is in PhaseDragon. The dragon, the
+// journey so far and the fairy are saved with the game (PrincessDragon).
 const (
 	PrincessDragonExpansionID = "princess-dragon"
 	PrincessDragonVersion     = 1
@@ -45,6 +54,10 @@ const (
 
 	// dragonJourneySteps is how far the dragon moves on a journey.
 	dragonJourneySteps = 6
+	// fairyTurnPoints and fairyFeaturePoints are what the fairy's meeple
+	// earns its owner as their turn begins, and when its feature scores.
+	fairyTurnPoints    = 1
+	fairyFeaturePoints = 3
 )
 
 // TileSymbol is the symbol on a princess and dragon tile.
@@ -80,6 +93,8 @@ var princessDragonExpansion = &Expansion{
 		CanPlaceMeeple: pdCanPlaceMeeple,
 		Draw:           pdDraw,
 		AfterPlace:     pdAfterPlace,
+		TurnStart:      pdTurnStart,
+		FeatureScored:  pdFeatureScored,
 	},
 }
 
@@ -97,21 +112,26 @@ type PrincessDragonState struct {
 	SetAside []string `json:"setAside,omitempty"`
 	// Journey is the dragon's journey under way, or nil.
 	Journey *DragonJourney `json:"journey,omitempty"`
+	// Fairy is the fairy's tile, or nil while it hasn't been moved yet.
+	Fairy *Coord `json:"fairy,omitempty"`
+	// FairyMeeple is the index in GameBoard.Meeples of the meeple the
+	// fairy stands beside, or nil if it stands beside none.
+	FairyMeeple *int `json:"fairyMeeple,omitempty"`
 }
 
 // DragonJourney is a dragon journey under way.
 type DragonJourney struct {
 	// Mover is the player who moves the dragon next.
-	Mover string `json:"mover"`
+	Mover string
 	// Steps is how many steps the dragon has taken.
-	Steps int `json:"steps"`
+	Steps int
 	// Visited lists the tiles the dragon has been on during this journey,
 	// in order, starting with the tile it set out from.
-	Visited []Coord `json:"visited"`
+	Visited []Coord
 }
 
 func (s PrincessDragonState) empty() bool {
-	return s.Dragon == nil && len(s.SetAside) == 0 && s.Journey == nil
+	return s.Dragon == nil && len(s.SetAside) == 0 && s.Journey == nil && s.Fairy == nil && s.FairyMeeple == nil
 }
 
 // PrincessDragon returns the expansion's saved state: the zero state if
@@ -238,6 +258,9 @@ func (gb *GameBoard) dragonCanEnter(s PrincessDragonState, c Coord) bool {
 	if _, ok := gb.tileMap[c]; !ok {
 		return false
 	}
+	if s.Fairy != nil && *s.Fairy == c {
+		return false
+	}
 	return !slices.Contains(s.Journey.Visited, c)
 }
 
@@ -288,6 +311,9 @@ func (gb *GameBoard) MoveDragon(playerID string, dir Direction) (eaten []int, er
 	if _, ok := gb.tileMap[to]; !ok {
 		return nil, fmt.Errorf("the dragon can only move onto a tile")
 	}
+	if s.Fairy != nil && *s.Fairy == to {
+		return nil, fmt.Errorf("the dragon can't enter the fairy's tile")
+	}
 	if !gb.dragonCanEnter(s, to) {
 		return nil, fmt.Errorf("the dragon has already been on that tile this journey")
 	}
@@ -325,3 +351,181 @@ func (gb *GameBoard) nextInOrder(playerID string) string {
 	}
 	return gb.Order[(i+1)%len(gb.Order)]
 }
+
+// fairyMeeple is the meeple the fairy stands beside, or nil.
+func (gb *GameBoard) fairyMeeple(s PrincessDragonState) *Meeple {
+	if s.FairyMeeple == nil {
+		return nil
+	}
+	i := *s.FairyMeeple
+	if i < 0 || i >= len(gb.Meeples) || !gb.Meeples[i].Active {
+		return nil
+	}
+	return gb.Meeples[i]
+}
+
+// ValidFairyMoves lists the meeples the current player may move the fairy
+// to now, as indexes in gb.Meeples: their own meeples on the board, in the
+// meeple step of their turn. MoveFairy accepts exactly these.
+func (gb *GameBoard) ValidFairyMoves() []int {
+	if gb.State != GameStatePlaying || gb.Turn.Phase != PhaseMeeple || !gb.usesPrincessDragon() {
+		return nil
+	}
+	var out []int
+	for i, m := range gb.Meeples {
+		if m.Active && m.PlayerID == gb.Turn.PlayerID {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// MoveFairy moves the fairy beside playerID's meeple at index meepleIndex
+// in gb.Meeples, onto that meeple's tile. It is done instead of placing a
+// meeple, in the meeple step of playerID's turn, and ends that step as
+// PlaceMeeple does.
+func (gb *GameBoard) MoveFairy(playerID string, meepleIndex int) error {
+	if gb.State != GameStatePlaying {
+		return fmt.Errorf("game is not in progress")
+	}
+	if !gb.usesPrincessDragon() {
+		return fmt.Errorf("this game has no fairy")
+	}
+	if !gb.IsPlayersTurn(playerID) {
+		return fmt.Errorf("not your turn")
+	}
+	if gb.Turn.Phase != PhaseMeeple {
+		return fmt.Errorf("the fairy moves instead of placing a meeple, in the meeple step")
+	}
+	if meepleIndex < 0 || meepleIndex >= len(gb.Meeples) || !gb.Meeples[meepleIndex].Active {
+		return fmt.Errorf("no meeple %d on the board", meepleIndex)
+	}
+	m := gb.Meeples[meepleIndex]
+	if m.PlayerID != playerID {
+		return fmt.Errorf("the fairy can only move beside one of your own meeples")
+	}
+	s, err := gb.PrincessDragon()
+	if err != nil {
+		return err
+	}
+	at, i := m.Coord, meepleIndex
+	s.Fairy, s.FairyMeeple = &at, &i
+	if err := gb.savePrincessDragon(s); err != nil {
+		return err
+	}
+	gb.LastPlacedTile = nil
+	gb.Turn.Phase = PhaseScore
+	gb.ValidMeeplePlacements = nil
+	gb.ValidMeepleSpots = nil
+	return nil
+}
+
+// pdTurnStart gives a player whose turn begins with the fairy beside one
+// of their meeples a point.
+func pdTurnStart(gb *GameBoard, playerID string) []ScoringEvent {
+	s, err := gb.PrincessDragon()
+	if err != nil {
+		return nil
+	}
+	m := gb.fairyMeeple(s)
+	if m == nil || m.PlayerID != playerID {
+		return nil
+	}
+	player, ok := gb.Players[playerID]
+	if !ok {
+		return nil
+	}
+	player.InGameScore += fairyTurnPoints
+	return []ScoringEvent{&FairyTurnScoringEvent{
+		PlayerID:        playerID,
+		PlayerName:      player.Name,
+		Points:          fairyTurnPoints,
+		MeepleCoord:     m.Coord,
+		MeepleZoneIndex: m.ZoneIndex,
+	}}
+}
+
+// pdFeatureScored gives the fairy's meeple's owner 3 points when that
+// meeple's feature is scored, and leaves the fairy beside no one.
+func pdFeatureScored(gb *GameBoard, group *FeatureGroup, final bool) []ScoringEvent {
+	s, err := gb.PrincessDragon()
+	if err != nil {
+		return nil
+	}
+	m := gb.fairyMeeple(s)
+	if m == nil || !slices.Contains(group.Meeples, m) {
+		return nil
+	}
+	player, ok := gb.Players[m.PlayerID]
+	if !ok {
+		return nil
+	}
+	if final {
+		player.TotalScore += fairyFeaturePoints
+	} else {
+		player.InGameScore += fairyFeaturePoints
+	}
+	s.FairyMeeple = nil
+	if err := gb.savePrincessDragon(s); err != nil {
+		return nil
+	}
+	return []ScoringEvent{&FairyFeatureScoringEvent{
+		PlayerID:        m.PlayerID,
+		PlayerName:      player.Name,
+		Points:          fairyFeaturePoints,
+		FeatureZones:    group.Zones,
+		MeepleCoord:     m.Coord,
+		MeepleZoneIndex: m.ZoneIndex,
+	}}
+}
+
+// usesPrincessDragon reports whether the game has the expansion on.
+func (gb *GameBoard) usesPrincessDragon() bool {
+	for _, ref := range gb.Config.Expansions {
+		if ref.ID == PrincessDragonExpansionID {
+			return true
+		}
+	}
+	return false
+}
+
+// FairyTurnScoringEvent is the point a player scores as their turn begins
+// with the fairy beside one of their meeples. Its feature type is
+// "fairy_turn".
+type FairyTurnScoringEvent struct {
+	PlayerID        string
+	PlayerName      string
+	Points          int
+	MeepleCoord     Coord
+	MeepleZoneIndex int
+}
+
+func (f *FairyTurnScoringEvent) GetPlayerID() string                 { return f.PlayerID }
+func (f *FairyTurnScoringEvent) GetPlayerName() string               { return f.PlayerName }
+func (f *FairyTurnScoringEvent) GetPoints() int                      { return f.Points }
+func (f *FairyTurnScoringEvent) GetFeatureType() string              { return "fairy_turn" }
+func (f *FairyTurnScoringEvent) GetFeatureZones() []FeatureZoneCoord { return nil }
+func (f *FairyTurnScoringEvent) GetMeepleCoord() Coord               { return f.MeepleCoord }
+func (f *FairyTurnScoringEvent) GetMeepleZoneIndex() int             { return f.MeepleZoneIndex }
+func (f *FairyTurnScoringEvent) isScoringEvent()                     {}
+
+// FairyFeatureScoringEvent is the 3 points the fairy's meeple earns its
+// owner when its feature is scored. It follows the feature's own scoring.
+// Its feature type is "fairy_feature".
+type FairyFeatureScoringEvent struct {
+	PlayerID        string
+	PlayerName      string
+	Points          int
+	FeatureZones    []FeatureZoneCoord
+	MeepleCoord     Coord
+	MeepleZoneIndex int
+}
+
+func (f *FairyFeatureScoringEvent) GetPlayerID() string                 { return f.PlayerID }
+func (f *FairyFeatureScoringEvent) GetPlayerName() string               { return f.PlayerName }
+func (f *FairyFeatureScoringEvent) GetPoints() int                      { return f.Points }
+func (f *FairyFeatureScoringEvent) GetFeatureType() string              { return "fairy_feature" }
+func (f *FairyFeatureScoringEvent) GetFeatureZones() []FeatureZoneCoord { return f.FeatureZones }
+func (f *FairyFeatureScoringEvent) GetMeepleCoord() Coord               { return f.MeepleCoord }
+func (f *FairyFeatureScoringEvent) GetMeepleZoneIndex() int             { return f.MeepleZoneIndex }
+func (f *FairyFeatureScoringEvent) isScoringEvent()                     {}
