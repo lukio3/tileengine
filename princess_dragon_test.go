@@ -3,6 +3,7 @@ package tileengine
 import (
 	"encoding/json"
 	"math/rand"
+	"os"
 	"slices"
 	"testing"
 
@@ -119,11 +120,17 @@ func pdTurn(t *testing.T, b *GameBoard, mv *rand.Rand) (scored, final []ScoringE
 	for b.Turn.Phase == PhaseDragon {
 		moveDragonChecked(t, b, mv)
 	}
-	if fairy := b.ValidFairyMoves(); len(fairy) > 0 && mv.Intn(4) == 0 {
+	if knights := b.ValidPrincessRemovals(); len(knights) > 0 && mv.Intn(2) == 0 {
+		require.NoError(t, b.PrincessRemoveKnight(pid, knights[mv.Intn(len(knights))]))
+		pdKnightsRemoved++
+	} else if fairy := b.ValidFairyMoves(); len(fairy) > 0 && mv.Intn(4) == 0 {
 		require.NoError(t, b.MoveFairy(pid, fairy[mv.Intn(len(fairy))]))
 	} else if spots := b.GetValidMeepleSpotsForPlayer(); len(spots) > 0 && mv.Intn(2) == 0 {
 		s := spots[mv.Intn(len(spots))]
 		require.NoError(t, b.PlaceMeeple(s.Coord, s.ZoneIndex, pid))
+		if s.Coord != o.Coord {
+			pdPortalMeeples++
+		}
 	}
 	scoresBefore := map[string]int{}
 	for id, p := range b.Players {
@@ -253,8 +260,9 @@ func playPD(t *testing.T, b *GameBoard, seed int64, each func()) {
 	}
 }
 
-// pdFairyEvents counts the fairy's scoring events in the random games.
-var pdFairyEvents int
+// pdFairyEvents, pdKnightsRemoved and pdPortalMeeples count what the
+// random games did, so a test can check they used every rule.
+var pdFairyEvents, pdKnightsRemoved, pdPortalMeeples int
 
 // Before the first volcano, no dragon tile is dealt; once it is down,
 // every set-aside tile is back in the pile.
@@ -524,7 +532,10 @@ func TestPrincessDragonWholeGames(t *testing.T) {
 	if testing.Short() {
 		n = 5
 	}
-	pdDragonSteps, pdFairyEvents = 0, 0
+	if os.Getenv("TILEENGINE_SOAK") != "" {
+		n = 200 // a longer run, by hand: TILEENGINE_SOAK=1 go test -run WholeGames
+	}
+	pdDragonSteps, pdFairyEvents, pdKnightsRemoved, pdPortalMeeples = 0, 0, 0, 0
 	for _, su := range setups {
 		for seed := int64(1); seed <= int64(n); seed++ {
 			b := pdGame(t, seed, su.lookahead, su.ids...)
@@ -536,4 +547,6 @@ func TestPrincessDragonWholeGames(t *testing.T) {
 	}
 	assert.Positive(t, pdDragonSteps)
 	assert.Positive(t, pdFairyEvents)
+	assert.Positive(t, pdKnightsRemoved)
+	assert.Positive(t, pdPortalMeeples)
 }

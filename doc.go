@@ -29,9 +29,12 @@
 // limit where tiles and meeples may go; MeepleTiles opens up other tiles
 // for a meeple (see GetValidMeepleSpotsForPlayer); Draw, AfterPlace, TurnStart and
 // FeatureScored act during play. An expansion can save state of its own
-// with the board (SaveExpansionState). The
-// river expansion (RiverExpansion) is built in: 12 river tiles laid from a
-// spring before any other tile. CatalogFor returns the tiles a game is
+// with the board (SaveExpansionState). Two expansions are built in: the
+// river expansion (RiverExpansion), 12 river tiles laid from a spring before
+// any other tile, and the princess and dragon expansion
+// (PrincessDragonExpansion), with a dragon that eats meeples (MoveDragon), a
+// fairy that guards them (MoveFairy), princesses that send knights home
+// (PrincessRemoveKnight) and magic portals. CatalogFor returns the tiles a game is
 // played with, the catalog plus its expansions; set GameBoard.TileCatalog
 // from it after loading a saved game, then call RebuildTileMap.
 package tileengine

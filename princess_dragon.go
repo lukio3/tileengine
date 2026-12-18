@@ -41,6 +41,16 @@ import (
 //     of the game, its owner scores 3 more points, even if the feature
 //     itself scores nothing; the meeple goes home and the fairy stays
 //     where it is, beside no one, until it is moved again.
+//   - Princess: a player who places a princess tile whose princess's city
+//     joins a city with knights in it may, instead of placing a meeple or
+//     moving the fairy, send one of those knights home, anyone's
+//     (PrincessRemoveKnight, ValidPrincessRemovals). The princess stands
+//     in the tile's first zone; on the tile with two cities, she is in
+//     that one only.
+//   - Magic portal: a player who places a portal tile may put their meeple
+//     on that tile or on any tile already in play, as long as the feature
+//     has no meeple and isn't finished (GetValidMeepleSpotsForPlayer,
+//     ValidMeepleSpots).
 //
 // While the dragon moves, the turn is in PhaseDragon. The dragon, the
 // journey so far and the fairy are saved with the game (PrincessDragon).
@@ -91,6 +101,7 @@ var princessDragonExpansion = &Expansion{
 	Tiles:   pdTiles,
 	Rules: ExpansionRules{
 		CanPlaceMeeple: pdCanPlaceMeeple,
+		MeepleTiles:    pdMeepleTiles,
 		Draw:           pdDraw,
 		AfterPlace:     pdAfterPlace,
 		TurnStart:      pdTurnStart,
@@ -529,3 +540,85 @@ func (f *FairyFeatureScoringEvent) GetFeatureZones() []FeatureZoneCoord { return
 func (f *FairyFeatureScoringEvent) GetMeepleCoord() Coord               { return f.MeepleCoord }
 func (f *FairyFeatureScoringEvent) GetMeepleZoneIndex() int             { return f.MeepleZoneIndex }
 func (f *FairyFeatureScoringEvent) isScoringEvent()                     {}
+
+// pdMeepleTiles opens every tile in play to a meeple after a portal tile.
+func pdMeepleTiles(gb *GameBoard) []Coord {
+	if gb.LastPlacedTile == nil || gb.pdTileSymbol(*gb.LastPlacedTile) != SymbolPortal {
+		return nil
+	}
+	out := make([]Coord, 0, len(gb.Tiles))
+	for _, placed := range gb.Tiles {
+		out = append(out, placed.Coord)
+	}
+	return out
+}
+
+// ValidPrincessRemovals lists the knights the current player may send home
+// now with the princess, as indexes in gb.Meeples, in board order: in the
+// meeple step after placing a princess tile, the meeples in the city the
+// princess stands in. PrincessRemoveKnight accepts exactly these.
+func (gb *GameBoard) ValidPrincessRemovals() []int {
+	if gb.State != GameStatePlaying || gb.Turn.Phase != PhaseMeeple || gb.LastPlacedTile == nil {
+		return nil
+	}
+	at := *gb.LastPlacedTile
+	if gb.pdTileSymbol(at) != SymbolPrincess || !gb.usesPrincessDragon() {
+		return nil
+	}
+	for _, g := range gb.featuresInBoardOrder() {
+		princess := slices.ContainsFunc(g.Zones, func(z FeatureZoneCoord) bool {
+			return z.Coord == at && z.ZoneIndex == 0
+		})
+		if g.Type != FeatureCity || !princess {
+			continue
+		}
+		var out []int
+		for _, m := range g.Meeples {
+			out = append(out, slices.Index(gb.Meeples, m))
+		}
+		return out
+	}
+	return nil
+}
+
+// PrincessRemoveKnight sends the knight at index meepleIndex in gb.Meeples
+// home, for playerID, who has just placed a princess tile whose city holds
+// it; the knight can be anyone's. It is done instead of placing a meeple or
+// moving the fairy, and ends the meeple step as PlaceMeeple does.
+func (gb *GameBoard) PrincessRemoveKnight(playerID string, meepleIndex int) error {
+	if gb.State != GameStatePlaying {
+		return fmt.Errorf("game is not in progress")
+	}
+	if !gb.IsPlayersTurn(playerID) {
+		return fmt.Errorf("not your turn")
+	}
+	if gb.Turn.Phase != PhaseMeeple {
+		return fmt.Errorf("the princess acts in the meeple step")
+	}
+	if gb.LastPlacedTile == nil || gb.pdTileSymbol(*gb.LastPlacedTile) != SymbolPrincess {
+		return fmt.Errorf("the princess acts only on the turn her tile is placed")
+	}
+	if !slices.Contains(gb.ValidPrincessRemovals(), meepleIndex) {
+		return fmt.Errorf("meeple %d isn't a knight in the princess's city", meepleIndex)
+	}
+	m := gb.Meeples[meepleIndex]
+	s, err := gb.PrincessDragon()
+	if err != nil {
+		return err
+	}
+	if s.FairyMeeple != nil && *s.FairyMeeple == meepleIndex {
+		s.FairyMeeple = nil
+		if err := gb.savePrincessDragon(s); err != nil {
+			return err
+		}
+	}
+	m.Active = false
+	if owner, ok := gb.Players[m.PlayerID]; ok {
+		owner.Meeples++
+	}
+	gb.LastPlacedTile = nil
+	gb.Turn.Phase = PhaseScore
+	gb.ValidMeeplePlacements = nil
+	gb.ValidMeepleSpots = nil
+	return nil
+}

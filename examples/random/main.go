@@ -3,6 +3,7 @@
 //
 //	go run ./examples/random -players 3 -seed 7
 //	go run ./examples/random -players 3 -seed 7 -expansions river
+//	go run ./examples/random -players 3 -seed 7 -expansions princess-dragon
 package main
 
 import (
@@ -57,8 +58,31 @@ func main() {
 		spot := options[rng.Intn(len(options))]
 		must(b.PlaceTileByID(pid, spot.Coord, held, spot.Rotations[rng.Intn(len(spot.Rotations))]))
 
-		if zones := b.GetValidMeeplePlacementsForPlayer(); len(zones) > 0 && rng.Float64() < 0.35 {
-			must(b.PlaceMeeple(spot.Coord, zones[rng.Intn(len(zones))], pid))
+		// The princess and dragon expansion: whoever's go it is moves the
+		// dragon one step at a time, until its journey is over.
+		for b.Turn.Phase == tileengine.PhaseDragon {
+			state, err := b.PrincessDragon()
+			must(err)
+			moves := b.ValidDragonMoves()
+			_, err = b.MoveDragon(state.Journey.Mover, moves[rng.Intn(len(moves))])
+			must(err)
+		}
+
+		switch knights, fairy := b.ValidPrincessRemovals(), b.ValidFairyMoves(); {
+		case len(knights) > 0 && rng.Float64() < 0.5:
+			must(b.PrincessRemoveKnight(pid, knights[rng.Intn(len(knights))]))
+		case len(fairy) > 0 && rng.Float64() < 0.1:
+			must(b.MoveFairy(pid, fairy[rng.Intn(len(fairy))]))
+		default:
+			// With a magic portal, a meeple may go on any tile in play.
+			if spots := b.ValidMeepleSpots; len(spots) > 0 {
+				if rng.Float64() < 0.35 {
+					s := spots[rng.Intn(len(spots))]
+					must(b.PlaceMeeple(s.Coord, s.ZoneIndex, pid))
+				}
+			} else if zones := b.GetValidMeeplePlacementsForPlayer(); len(zones) > 0 && rng.Float64() < 0.35 {
+				must(b.PlaceMeeple(spot.Coord, zones[rng.Intn(len(zones))], pid))
+			}
 		}
 		_, _, err := b.EndTurn()
 		must(err)
@@ -69,8 +93,11 @@ func main() {
 }
 
 // printBoard draws one character per tile: M monastery, C city, ~ river,
-// + road, . field.
+// + road, . field. With the princess and dragon expansion, D marks the
+// dragon, F the fairy and V a volcano.
 func printBoard(b *tileengine.GameBoard) {
+	state, err := b.PrincessDragon()
+	must(err)
 	minX, maxX, minY, maxY := 0, 0, 0, 0
 	at := map[tileengine.Coord]tileengine.Tile{}
 	for _, p := range b.Tiles {
@@ -81,8 +108,18 @@ func printBoard(b *tileengine.GameBoard) {
 	for y := maxY; y >= minY; y-- { // north at the top
 		var row strings.Builder
 		for x := minX; x <= maxX; x++ {
-			t, ok := at[tileengine.Coord{X: x, Y: y}]
-			row.WriteString(symbol(t, ok))
+			c := tileengine.Coord{X: x, Y: y}
+			t, ok := at[c]
+			switch {
+			case state.Dragon != nil && *state.Dragon == c:
+				row.WriteString("D")
+			case state.Fairy != nil && *state.Fairy == c:
+				row.WriteString("F")
+			case ok && tileengine.PrincessDragonSymbol(t.ID) == tileengine.SymbolVolcano:
+				row.WriteString("V")
+			default:
+				row.WriteString(symbol(t, ok))
+			}
 		}
 		fmt.Println(row.String())
 	}
