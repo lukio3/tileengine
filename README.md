@@ -198,6 +198,12 @@ b.TileCatalog = catalog
 b.RebuildTileMap()
 ```
 
+An expansion that keeps track of something beyond tiles and meeples saves it
+in `expansionState`, keyed by the expansion's ID; it is there only when an
+expansion has saved something, so other games save exactly as before.
+`GameStateResponse` and `NewGameStateDelta` carry it too. Expansions read and
+write it with `LoadExpansionState` and `SaveExpansionState`.
+
 Saves made before expansions existed load the same way. The older line,
 `b.TileCatalog = tileengine.MustGetTileCatalog(b.Config.TileCatalogID).Tiles`,
 still works for games without expansions.

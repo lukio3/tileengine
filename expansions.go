@@ -1,6 +1,7 @@
 package tileengine
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
@@ -298,5 +299,42 @@ func (gb *GameBoard) PlaceStartTile(coord Coord, tileID string, rotation int) er
 	placed := PlacedTile{Coord: coord, Tile: tile}
 	gb.tileMap[coord] = placed
 	gb.Tiles = append(gb.Tiles, placed)
+	return nil
+}
+
+// LoadExpansionState decodes the state saved under the expansion ID id into
+// v, which must be a pointer. It reports false, leaving v as it is, if
+// nothing is saved under id.
+func (gb *GameBoard) LoadExpansionState(id string, v any) (bool, error) {
+	raw, ok := gb.ExpansionState[id]
+	if !ok {
+		return false, nil
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return true, fmt.Errorf("expansion '%s': can't read its saved state: %v", id, err)
+	}
+	return true, nil
+}
+
+// SaveExpansionState saves v as the state of the expansion ID id, replacing
+// what was saved before. It is saved as JSON, so v must marshal and load
+// back the same. A nil v removes the expansion's state, and the map itself
+// when it is left empty, so the board saves as it did before.
+func (gb *GameBoard) SaveExpansionState(id string, v any) error {
+	if v == nil {
+		delete(gb.ExpansionState, id)
+		if len(gb.ExpansionState) == 0 {
+			gb.ExpansionState = nil
+		}
+		return nil
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Errorf("expansion '%s': can't save its state: %v", id, err)
+	}
+	if gb.ExpansionState == nil {
+		gb.ExpansionState = make(map[string]json.RawMessage)
+	}
+	gb.ExpansionState[id] = raw
 	return nil
 }
