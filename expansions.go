@@ -627,7 +627,7 @@ func (gb *GameBoard) otherMeepleSpots() []MeepleSpot {
 	for _, c := range tiles {
 		placed := gb.tileMap[c]
 		for zi, zone := range placed.Tile.Zones {
-			if zone.Type == FeatureRiver {
+			if zone.Type == FeatureRiver || zone.Type == FeatureFog {
 				continue
 			}
 			g := groupOf[zoneRef{c, zi}]
