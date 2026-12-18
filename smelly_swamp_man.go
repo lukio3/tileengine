@@ -11,7 +11,8 @@ import (
 // brings him in: that player puts him on an open city or road, and a city
 // or road with him in it scores 0 for everyone. A player with a meeple in
 // his city or road may move him to another open one instead of placing a
-// meeple. He stays in play to the end of the game.
+// meeple, but never straight back to the city or road he was just moved
+// out of. He stays in play to the end of the game.
 //
 // His turn steps, in order:
 //
@@ -20,7 +21,8 @@ import (
 //     open city or road exists; PlaceSwampMan puts him there and the turn
 //     goes on to the meeple phase. With nowhere to put him, he waits, and
 //     comes in the next time that player reaches a meeple step.
-//   - In the meeple phase, MoveSwampMan moves him instead of a meeple.
+//   - In the meeple phase, MoveSwampMan moves him instead of a meeple, to
+//     any other open city or road except the one he was just moved out of.
 //   - When his city or road is completed, it scores 0 and he leaves the
 //     board; the player who completed it puts him back in at their next
 //     meeple step, the same way.
@@ -83,6 +85,10 @@ type SwampManState struct {
 	// WaitsFor is the player who must put him on the board at their next
 	// meeple step, or "" if nobody.
 	WaitsFor string `json:"waitsFor,omitempty"`
+	// CameFrom is the zone he stood on before his last move. He can't be
+	// moved straight back to the city or road that holds it. It is cleared
+	// whenever he is put on the board afresh.
+	CameFrom *MeepleSpot `json:"cameFrom,omitempty"`
 }
 
 // SwampMan returns the Swamp Man's saved state.
@@ -93,7 +99,7 @@ func (gb *GameBoard) SwampMan() (SwampManState, error) {
 }
 
 func (gb *GameBoard) saveSwampMan(s SwampManState) error {
-	if !s.In && s.At == nil && s.WaitsFor == "" {
+	if !s.In && s.At == nil && s.WaitsFor == "" && s.CameFrom == nil {
 		return gb.SaveExpansionState(SmellySwampManExpansionID, nil)
 	}
 	return gb.SaveExpansionState(SmellySwampManExpansionID, s)
@@ -157,7 +163,7 @@ func ssmTurnStart(gb *GameBoard, playerID string) []ScoringEvent {
 	if g == nil || !gb.isFeatureFinished(g) {
 		return nil
 	}
-	s.At = nil
+	s.At, s.CameFrom = nil, nil
 	s.WaitsFor = gb.previousInOrder(playerID)
 	if err := gb.saveSwampMan(s); err != nil {
 		return nil
@@ -280,7 +286,7 @@ func (gb *GameBoard) PlaceSwampMan(playerID string, spot MeepleSpot) error {
 		return err
 	}
 	at := spot
-	s.At, s.WaitsFor = &at, ""
+	s.At, s.WaitsFor, s.CameFrom = &at, "", nil
 	if err := gb.saveSwampMan(s); err != nil {
 		return err
 	}
@@ -291,8 +297,9 @@ func (gb *GameBoard) PlaceSwampMan(playerID string, spot MeepleSpot) error {
 
 // ValidSwampManMoves lists where the current player may move the Swamp Man
 // instead of placing a meeple: every zone of every other open city and
-// road, if he stands in an open city or road where they have a meeple.
-// It is empty otherwise. MoveSwampMan accepts exactly these.
+// road, except the one he was just moved out of, if he stands in an open
+// city or road where they have a meeple. It is empty otherwise.
+// MoveSwampMan accepts exactly these.
 func (gb *GameBoard) ValidSwampManMoves() []MeepleSpot {
 	if gb.State != GameStatePlaying || gb.Turn.Phase != PhaseMeeple || !gb.usesSmellySwampMan() {
 		return nil
@@ -315,7 +322,24 @@ func (gb *GameBoard) ValidSwampManMoves() []MeepleSpot {
 	if !mine {
 		return nil
 	}
-	return gb.openSwampManSpots(s.At)
+	spots := gb.openSwampManSpots(s.At)
+	if s.CameFrom == nil {
+		return spots
+	}
+	back := gb.featureAtSpot(*s.CameFrom)
+	if back == nil {
+		return spots
+	}
+	out := spots[:0]
+	for _, sp := range spots {
+		if !groupHasSpot(back, sp) {
+			out = append(out, sp)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // MoveSwampMan moves the Swamp Man to spot instead of placing a meeple this
@@ -338,14 +362,14 @@ func (gb *GameBoard) MoveSwampMan(playerID string, spot MeepleSpot) error {
 		return fmt.Errorf("you can only move the Swamp Man from an open city or road where you have a meeple")
 	}
 	if !slices.Contains(moves, spot) {
-		return fmt.Errorf("the Swamp Man must move to another open city or road")
+		return fmt.Errorf("the Swamp Man must move to another open city or road, not straight back to the one he just left")
 	}
 	s, err := gb.SwampMan()
 	if err != nil {
 		return err
 	}
 	at := spot
-	s.At = &at
+	s.CameFrom, s.At = s.At, &at
 	if err := gb.saveSwampMan(s); err != nil {
 		return err
 	}
