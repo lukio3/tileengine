@@ -30,7 +30,8 @@ go get github.com/lukio3/tileengine
 - **Turns:** turn order, tile racks with optional lookahead (see more than one
   tile ahead), draw pile, end of game.
 - **Expansions:** extra tiles and rules a game can switch on, including the
-  river expansion. See [Expansions](#expansions).
+  river expansion and the princess and dragon expansion. See
+  [Expansions](#expansions).
 
 The feature names are only names. Call them whatever your game is about, and
 draw them however you like. Moon Tiles, a game built on tileengine, calls them
@@ -67,7 +68,12 @@ calling.)
 If the tile in hand fits nowhere, `DiscardUnplayableTile(pid, held)` swaps it
 for the next one in the bag. When the bag is empty the turn passes instead, and
 if that was the last tile in play the game ends and the end-of-game scoring is
-returned. (The older `DiscardTile` still works the way it always has, but is
+returned. Like `EndTurn` it returns `scored, final, err`: `scored` holds any
+points an expansion gives as the next player's turn begins.
+
+Send players `GameStateResponse()`, not the board itself: it leaves out the
+draw pile, so no one can read the order the tiles will come in, and gives
+`tilesLeft` instead. (The older `DiscardTile` still works the way it always has, but is
 deprecated: with the bag empty it leaves the player with no tile and the game
 doesn't move on.)
 
@@ -163,8 +169,10 @@ cfg.Expansions = []tileengine.ExpansionRef{tileengine.RiverExpansion().Ref()}
 b, err := tileengine.NewGame("ada", cfg) // error if an expansion isn't registered
 ```
 
-One expansion comes built in: **the river expansion** (`"river"`), 12 tiles
-that are laid before any other.
+Two expansions come built in.
+
+**The river expansion** (`"river"`) is 12 tiles that are laid before any
+other.
 
 - `StartGame` puts the spring at (0,0) and the other river tiles on top of the
   draw pile, in shuffled order, with the lake last.
@@ -175,6 +183,47 @@ that are laid before any other.
   not on the river, which never scores.
 - It works with a tile lookahead of 1 only, so `NewGame` refuses it with a
   higher `TileLookahead`.
+
+**The princess and dragon expansion** (`"princess-dragon"`) is 30 tiles, each
+with a symbol (`PrincessDragonSymbol`): 6 volcanoes, 12 dragons, 6 princesses
+and 6 magic portals. It adds a dragon that eats meeples and a fairy that
+guards them.
+
+- **Volcano:** the dragon is off the board until the first volcano. A dragon
+  tile drawn before then is set aside and the player draws again; when the
+  first volcano goes down, those tiles are shuffled back into the pile, in an
+  order worked out from the pile so a game always repeats. The dragon flies to
+  each new volcano. No meeple can go on a volcano tile, then or later through
+  a magic portal; any other tile is fine, the dragon's included.
+- **Dragon:** placing a dragon tile sends the dragon on a journey of up to six
+  steps, before the meeple step. The turn is in `PhaseDragon`, and each player
+  in turn order, starting with the one who placed the tile, moves it one step
+  onto a tile beside it with `MoveDragon` (`ValidDragonMoves` lists the
+  choices). It can't go back to a tile it has been on during the journey and
+  stops early if it is stuck. Every meeple on a tile it enters goes home
+  unscored. `EndTurn` waits until the journey is over.
+- **Fairy:** instead of placing a meeple, a player may move the fairy beside
+  one of their own meeples (`MoveFairy`, `ValidFairyMoves`). The dragon can't
+  enter the fairy's tile. The meeple's owner scores 1 point as each of their
+  turns begins, and 3 more when that meeple's feature is scored, during play
+  or at the end, even if the feature scores nothing. The fairy then stays put,
+  beside no one.
+- **Princess:** after placing a princess tile whose princess's city joins a
+  city with knights in it, the player may send one of those knights home,
+  anyone's, instead of placing a meeple or moving the fairy
+  (`PrincessRemoveKnight`, `ValidPrincessRemovals`).
+- **Magic portal:** after placing a portal tile, a meeple may go on any tile
+  in play, on a feature with no meeple that isn't finished
+  (`GetValidMeepleSpotsForPlayer`).
+- It works with any tile lookahead, and alongside the river expansion.
+
+`PrincessDragon` returns the expansion's saved state: the dragon's tile, the
+journey under way (whose go it is to move the dragon, as `mover`) and the
+fairy. The fairy's points come as `FairyTurnScoringEvent` and
+`FairyFeatureScoringEvent`. `GameStateResponse`, what clients get, carries the
+moves open now as `validDragonMoves`, `validFairyMoves` and
+`validPrincessRemovals` (the board's `DragonMoves`, `FairyMoves` and
+`PrincessRemovals`), so a client needn't work them out.
 
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are

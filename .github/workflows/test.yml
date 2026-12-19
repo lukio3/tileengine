@@ -24,3 +24,7 @@ jobs:
         run: go run ./examples/random -players 4 -seed 3
       - name: Example plays a full game with the river
         run: go run ./examples/random -players 4 -seed 3 -expansions river
+      - name: Example plays a full game with the princess and dragon
+        run: go run ./examples/random -players 4 -seed 3 -expansions princess-dragon
+      - name: Example plays a full game with the river, then the princess and dragon
+        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon

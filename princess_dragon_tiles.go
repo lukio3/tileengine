@@ -149,8 +149,8 @@ var pdTileList = []pdTile{
 	{Tile{ID: "pd-princess-2", Zones: []FeatureZone{ // two cities, split by a field
 		pdZone(FeatureCity, 30, 80, NorthFull),
 		pdShield(pdZone(FeatureCity, 80, 20, EastFull, SouthFull), 85, 15),
-		pdZone(FeatureField, 8, 50, WestFull),
-		pdCentre(pdZone(FeatureField, 50, 50)),
+		// one field: from the west side in between the cities, touching both
+		pdCentre(pdZone(FeatureField, 35, 45, WestFull)),
 	}}, SymbolPrincess},
 	{Tile{ID: "pd-princess-3", Zones: []FeatureZone{ // city on three sides
 		pdZone(FeatureCity, 65, 50, NorthFull, EastFull, SouthFull),

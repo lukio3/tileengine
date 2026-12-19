@@ -297,7 +297,7 @@ func playRiverGame(t *testing.T, players int, seed int64, saveAt int) riverRecor
 			}
 		}
 		if held == "" {
-			final, err := b.DiscardUnplayableTile(pid, rack[0].ID)
+			_, final, err := b.DiscardUnplayableTile(pid, rack[0].ID)
 			require.NoError(t, err)
 			rec.Discards++
 			rec.Events = append(rec.Events, riverEventLines(t, b, turns, final)...)

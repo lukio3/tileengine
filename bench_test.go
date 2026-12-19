@@ -19,7 +19,7 @@ func benchGame(seed int64, players int) *GameBoard {
 		held := b.Players[pid].TileRack[0].ID
 		opts := b.GetValidPlacementsForPlayer()[held]
 		if len(opts) == 0 {
-			_, _ = b.DiscardUnplayableTile(pid, held)
+			_, _, _ = b.DiscardUnplayableTile(pid, held)
 			continue
 		}
 		o := opts[mv.Intn(len(opts))]
@@ -53,7 +53,7 @@ func midGame(b *testing.B) *GameBoard {
 		held := g.Players[pid].TileRack[0].ID
 		opts := g.GetValidPlacementsForPlayer()[held]
 		if len(opts) == 0 {
-			_, _ = g.DiscardUnplayableTile(pid, held)
+			_, _, _ = g.DiscardUnplayableTile(pid, held)
 			continue
 		}
 		o := opts[mv.Intn(len(opts))]

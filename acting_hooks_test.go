@@ -119,7 +119,7 @@ func playMeepleGame(t *testing.T, b *GameBoard, seed int64, each func()) (scored
 		held := heldTile(b)
 		opts := b.GetValidPlacementsForPlayer()[held.ID]
 		if len(opts) == 0 {
-			f, err := b.DiscardUnplayableTile(pid, held.ID)
+			_, f, err := b.DiscardUnplayableTile(pid, held.ID)
 			require.NoError(t, err)
 			final = append(final, f...)
 			continue

@@ -494,22 +494,27 @@ const (
 )
 
 type GameBoard struct {
-	State                 GameState                   `json:"state"`
-	Tiles                 []PlacedTile                `json:"tiles"`
-	Meeples               []*Meeple                   `json:"meeples"`
-	Players               map[string]*Player          `json:"players"`
-	Turn                  Turn                        `json:"turn"`
-	Order                 []string                    `json:"order"`
-	Index                 int                         `json:"index"`
-	tileMap               map[Coord]PlacedTile        `json:"-"`
-	DrawPile              []string                    `json:"drawPile"`
-	ScoredFeatures        map[string]bool             `json:"-"`
-	CreatorID             string                      `json:"creatorId"`
-	CreatorName           string                      `json:"creatorName,omitempty"` // set when creator leaves player slot so they can rejoin with same name
-	Config                GameConfig                  `json:"config"`
-	LastPlacedTile        *Coord                      `json:"lastPlacedTile"`
-	TurnStartTime         *time.Time                  `json:"turnStartTime,omitempty"`
-	Winners               []string                    `json:"winners,omitempty"`
+	State          GameState            `json:"state"`
+	Tiles          []PlacedTile         `json:"tiles"`
+	Meeples        []*Meeple            `json:"meeples"`
+	Players        map[string]*Player   `json:"players"`
+	Turn           Turn                 `json:"turn"`
+	Order          []string             `json:"order"`
+	Index          int                  `json:"index"`
+	tileMap        map[Coord]PlacedTile `json:"-"`
+	DrawPile       []string             `json:"drawPile"`
+	ScoredFeatures map[string]bool      `json:"-"`
+	CreatorID      string               `json:"creatorId"`
+	CreatorName    string               `json:"creatorName,omitempty"` // set when creator leaves player slot so they can rejoin with same name
+	Config         GameConfig           `json:"config"`
+	LastPlacedTile *Coord               `json:"lastPlacedTile"`
+	TurnStartTime  *time.Time           `json:"turnStartTime,omitempty"`
+	Winners        []string             `json:"winners,omitempty"`
+	// TilesLeft is how many tiles are still to come: the draw pile, and any
+	// an expansion has set aside to come back later. GameStateResponse
+	// fills it in, and leaves DrawPile out, so players can't read the order
+	// the tiles will come in.
+	TilesLeft             int                         `json:"tilesLeft,omitempty"`
 	TileCatalog           map[string]Tile             `json:"-"` // Not saved: set it from CatalogFor(Config) after loading
 	ValidPlacements       map[string][]ValidPlacement `json:"validPlacements,omitempty"`
 	ValidMeeplePlacements []int                       `json:"validMeeplePlacements,omitempty"`
@@ -518,6 +523,17 @@ type GameBoard struct {
 	// the one just placed this turn. It is empty otherwise, and then
 	// ValidMeeplePlacements says it all.
 	ValidMeepleSpots []MeepleSpot `json:"validMeepleSpots,omitempty"`
+	// The princess and dragon expansion's moves open to players now, so a
+	// client needn't work them out: the directions the dragon may step in
+	// (its journey's mover, in ExpansionState, moves it), the current
+	// player's meeples the fairy may move beside, and the knights the
+	// princess just placed may send home (both as indexes in Meeples). Like
+	// Winners, GameStateResponse fills them in; they aren't kept on the
+	// board itself. The methods ValidDragonMoves, ValidFairyMoves and
+	// ValidPrincessRemovals give the same lists on the live board.
+	DragonMoves      []Direction `json:"validDragonMoves,omitempty"`
+	FairyMoves       []int       `json:"validFairyMoves,omitempty"`
+	PrincessRemovals []int       `json:"validPrincessRemovals,omitempty"`
 	// ExpansionState is each expansion's own saved state, keyed by
 	// expansion ID, for expansions whose rules keep track of something
 	// beyond tiles and meeples. Expansions read and write it with
@@ -1506,6 +1522,10 @@ func (gb *GameBoard) AreAllTileRacksEmpty() bool {
 	return true
 }
 
+// AdvanceTurn moves the turn on one phase, and from the end of a turn to
+// the next player (or to the end of the game, whose scoring it returns).
+// Points an expansion gives as a turn begins are scored but only reported
+// by EndTurn and DiscardUnplayableTile, so pass play with those.
 func (gb *GameBoard) AdvanceTurn() []ScoringEvent {
 	switch gb.Turn.Phase {
 	case PhaseDraw:
@@ -1755,25 +1775,30 @@ func (gb *GameBoard) DiscardTile(playerID string, tileID string) error {
 // DiscardUnplayableTile discards a tile that fits nowhere and replaces it
 // from the draw pile, like DiscardTile. If the draw pile is empty, so the
 // rack is left empty, the turn passes to the next player instead, or the
-// game ends if no one has a tile left; final then holds the end-of-game
-// scoring (it is nil otherwise).
-func (gb *GameBoard) DiscardUnplayableTile(playerID string, tileID string) (final []ScoringEvent, err error) {
+// game ends if no one has a tile left.
+//
+// As with EndTurn, scored holds any points an expansion gives as the next
+// player's turn begins (the fairy's), and final holds the end-of-game
+// scoring on the turn that ends the game. Both are nil when the turn
+// doesn't pass.
+func (gb *GameBoard) DiscardUnplayableTile(playerID string, tileID string) (scored, final []ScoringEvent, err error) {
 	if err := gb.discardTile(playerID, tileID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(gb.Players[playerID].TileRack) > 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	// Nothing left to play this turn: pass, as EndTurn would.
 	gb.ValidPlacements = nil
 	gb.LastPlacedTile = nil
 	gb.Turn.Phase = PhaseEnd
+	gb.turnStartEvents = nil
 	final = gb.AdvanceTurn()
-	gb.turnStartEvents = nil // scored, but this call has no list to report them in
+	scored, gb.turnStartEvents = gb.turnStartEvents, nil
 	if gb.State == GameStatePlaying {
 		gb.AdvanceTurn() // draw -> place
 	}
-	return final, nil
+	return scored, final, nil
 }
 
 func (gb *GameBoard) discardTile(playerID string, tileID string) error {
@@ -1863,9 +1888,23 @@ func (gb *GameBoard) GetTiles() []PlacedTile {
 }
 
 // GameStateResponse is the board as a client sees it: everything but the
-// unexported fields, the scored-feature list and the tile catalog, with
-// Winners filled in. It carries the expansions' saved state.
+// unexported fields, the scored-feature list, the tile catalog and the draw
+// pile (TilesLeft says how many tiles are still to come), with Winners
+// filled in. It carries the expansions' saved state, and the moves the
+// princess and dragon expansion offers now.
+//
+// Call it on the board itself. Called on a response, it keeps that
+// response's moves and tile count, which it couldn't work out again.
 func (gb *GameBoard) GameStateResponse() *GameBoard {
+	if gb.tileMap == nil {
+		r := *gb
+		r.Winners = gb.GetWinners()
+		if gb.DrawPile != nil {
+			r.TilesLeft = len(gb.DrawPile) + gb.pdSetAside()
+		}
+		r.DrawPile, r.ScoredFeatures, r.TileCatalog = nil, nil, nil
+		return &r
+	}
 	return &GameBoard{
 		State:                 gb.State,
 		Tiles:                 gb.Tiles,
@@ -1874,7 +1913,7 @@ func (gb *GameBoard) GameStateResponse() *GameBoard {
 		Turn:                  gb.Turn,
 		Order:                 gb.Order,
 		Index:                 gb.Index,
-		DrawPile:              gb.DrawPile,
+		TilesLeft:             len(gb.DrawPile) + gb.pdSetAside(),
 		CreatorID:             gb.CreatorID,
 		Config:                gb.Config,
 		LastPlacedTile:        gb.LastPlacedTile,
@@ -1884,6 +1923,9 @@ func (gb *GameBoard) GameStateResponse() *GameBoard {
 		ValidMeeplePlacements: gb.ValidMeeplePlacements,
 		ValidMeepleSpots:      gb.ValidMeepleSpots,
 		ExpansionState:        gb.ExpansionState,
+		DragonMoves:           gb.ValidDragonMoves(),
+		FairyMoves:            gb.ValidFairyMoves(),
+		PrincessRemovals:      gb.ValidPrincessRemovals(),
 	}
 }
 
