@@ -1,6 +1,7 @@
 package tileengine
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"slices"
@@ -512,8 +513,14 @@ type GameBoard struct {
 	TileCatalog           map[string]Tile             `json:"-"` // Not saved: set it from CatalogFor(Config) after loading
 	ValidPlacements       map[string][]ValidPlacement `json:"validPlacements,omitempty"`
 	ValidMeeplePlacements []int                       `json:"validMeeplePlacements,omitempty"`
-	rng                   *rand.Rand                  `json:"-"` // Optional RNG for deterministic testing
-	dealtPile             []string                    `json:"-"` // the pile as NewGameBoardWithConfig dealt it, so SetRNG can tell it was not changed
+	// ExpansionState is each expansion's own saved state, keyed by
+	// expansion ID, for expansions whose rules keep track of something
+	// beyond tiles and meeples. Expansions read and write it with
+	// LoadExpansionState and SaveExpansionState. It is left out of the JSON
+	// when empty, so games that don't use it save exactly as before.
+	ExpansionState map[string]json.RawMessage `json:"expansionState,omitempty"`
+	rng            *rand.Rand                 `json:"-"` // Optional RNG for deterministic testing
+	dealtPile      []string                   `json:"-"` // the pile as NewGameBoardWithConfig dealt it, so SetRNG can tell it was not changed
 }
 
 // FeatureGroup represents a single connected feature (e.g., a city or road)
@@ -1821,6 +1828,9 @@ func (gb *GameBoard) GetTiles() []PlacedTile {
 	return gb.Tiles
 }
 
+// GameStateResponse is the board as a client sees it: everything but the
+// unexported fields, the scored-feature list and the tile catalog, with
+// Winners filled in. It carries the expansions' saved state.
 func (gb *GameBoard) GameStateResponse() *GameBoard {
 	return &GameBoard{
 		State:                 gb.State,
@@ -1838,6 +1848,7 @@ func (gb *GameBoard) GameStateResponse() *GameBoard {
 		Winners:               gb.GetWinners(),
 		ValidPlacements:       gb.ValidPlacements,
 		ValidMeeplePlacements: gb.ValidMeeplePlacements,
+		ExpansionState:        gb.ExpansionState,
 	}
 }
 
@@ -1859,12 +1870,15 @@ type GameStateDelta struct {
 	LastPlacedTile     *Coord             `json:"lastPlacedTile"`
 	Winners            []string           `json:"winners,omitempty"`
 	TurnStartTime      *time.Time         `json:"turnStartTime,omitempty"`
+	// ExpansionState is the board's expansion state, when it has any.
+	ExpansionState map[string]json.RawMessage `json:"expansionState,omitempty"`
 }
 
 // NewGameStateDelta creates a compact delta for replay storage.
 // Tiles array is omitted (63% of full state) - the FE accumulates tiles
 // from PlacedTile deltas. DrawPile, ValidPlacements, Config, Order, and
-// CreatorID are also omitted (not needed for replay rendering).
+// CreatorID are also omitted (not needed for replay rendering). The
+// expansions' saved state is carried whole, when the board has any.
 func (gb *GameBoard) NewGameStateDelta(actionType string) *GameStateDelta {
 	delta := &GameStateDelta{
 		IsDelta:        true,
@@ -1876,6 +1890,7 @@ func (gb *GameBoard) NewGameStateDelta(actionType string) *GameStateDelta {
 		LastPlacedTile: gb.LastPlacedTile,
 		Winners:        gb.GetWinners(),
 		TurnStartTime:  gb.TurnStartTime,
+		ExpansionState: gb.ExpansionState,
 	}
 
 	switch actionType {
