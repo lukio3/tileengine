@@ -513,6 +513,11 @@ type GameBoard struct {
 	TileCatalog           map[string]Tile             `json:"-"` // Not saved: set it from CatalogFor(Config) after loading
 	ValidPlacements       map[string][]ValidPlacement `json:"validPlacements,omitempty"`
 	ValidMeeplePlacements []int                       `json:"validMeeplePlacements,omitempty"`
+	// ValidMeepleSpots lists every spot where the current player may put a
+	// meeple, on any tile, when an expansion lets them use tiles other than
+	// the one just placed this turn. It is empty otherwise, and then
+	// ValidMeeplePlacements says it all.
+	ValidMeepleSpots []MeepleSpot `json:"validMeepleSpots,omitempty"`
 	// ExpansionState is each expansion's own saved state, keyed by
 	// expansion ID, for expansions whose rules keep track of something
 	// beyond tiles and meeples. Expansions read and write it with
@@ -1408,6 +1413,9 @@ func (gb *GameBoard) IsPlayersTurn(playerID string) bool {
 // zoneIndex of the tile at coord: it must be their meeple phase, the tile
 // must be the one they just placed, the zone must not be a river, and no
 // meeple may already stand on the feature that zone belongs to.
+//
+// An expansion's MeepleTiles rule may also let them use other tiles this
+// turn; on those, the zone's feature must not be finished either.
 func (gb *GameBoard) CanPlaceMeepleAt(playerID string, coord Coord, zoneIndex int) error {
 	if !gb.IsPlayersTurn(playerID) {
 		return fmt.Errorf("not your turn")
@@ -1433,9 +1441,17 @@ func (gb *GameBoard) CanPlaceMeepleAt(playerID string, coord Coord, zoneIndex in
 		return fmt.Errorf("zone index %d does not exist on tile", zoneIndex)
 	}
 
-	// Only allow meeple placement on the last placed tile
-	if gb.LastPlacedTile == nil || *gb.LastPlacedTile != coord {
+	// Only allow meeple placement on the last placed tile, or on a tile an
+	// expansion opens up this turn.
+	if gb.LastPlacedTile == nil {
 		return fmt.Errorf("can only place meeples on the tile just placed")
+	}
+	extra := false
+	if *gb.LastPlacedTile != coord {
+		if !slices.Contains(gb.extraMeepleTiles(), coord) {
+			return fmt.Errorf("can only place meeples on the tile just placed")
+		}
+		extra = true
 	}
 
 	if tile.Tile.Zones[zoneIndex].Type == FeatureRiver {
@@ -1472,6 +1488,9 @@ func (gb *GameBoard) CanPlaceMeepleAt(playerID string, coord Coord, zoneIndex in
 		if isPartOfGroup && len(group.Meeples) > 0 {
 			return fmt.Errorf("feature already has a meeple")
 		}
+		if isPartOfGroup && extra && gb.isFeatureFinished(group) {
+			return fmt.Errorf("feature is already finished")
+		}
 	}
 
 	return gb.expansionsAllowMeeple(playerID, coord, zoneIndex)
@@ -1499,10 +1518,12 @@ func (gb *GameBoard) AdvanceTurn() []ScoringEvent {
 		gb.ValidPlacements = nil
 		// Calculate valid meeple placements when entering meeple phase
 		gb.ValidMeeplePlacements = gb.GetValidMeeplePlacementsForPlayer()
+		gb.ValidMeepleSpots = gb.extraValidMeepleSpots()
 	case PhaseMeeple:
 		gb.Turn.Phase = PhaseScore
 		// Clear valid meeple placements when leaving meeple phase
 		gb.ValidMeeplePlacements = nil
+		gb.ValidMeepleSpots = nil
 	case PhaseScore:
 		gb.Turn.Phase = PhaseEnd
 	case PhaseEnd:
@@ -1684,6 +1705,7 @@ func (gb *GameBoard) EndTurn() (scored, final []ScoringEvent, err error) {
 		return nil, nil, fmt.Errorf("cannot end turn during phase: %s (place a tile first)", gb.Turn.Phase)
 	}
 	gb.ValidMeeplePlacements = nil
+	gb.ValidMeepleSpots = nil
 	scored = gb.ScoreCompletedFeatures()
 	gb.Turn.Phase = PhaseEnd
 	gb.turnStartEvents = nil
@@ -1857,6 +1879,7 @@ func (gb *GameBoard) GameStateResponse() *GameBoard {
 		Winners:               gb.GetWinners(),
 		ValidPlacements:       gb.ValidPlacements,
 		ValidMeeplePlacements: gb.ValidMeeplePlacements,
+		ValidMeepleSpots:      gb.ValidMeepleSpots,
 		ExpansionState:        gb.ExpansionState,
 	}
 }

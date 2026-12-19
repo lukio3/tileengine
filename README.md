@@ -185,10 +185,17 @@ optional hooks, run in the order the game lists its expansions:
 | `Deal` | once, in `StartGame`, before racks are dealt | yes |
 | `CanPlace` | for every tile placement and legal-move list | no |
 | `CanPlaceMeeple` | for every meeple placement and legal-move list | no |
+| `MeepleTiles` | in the meeple phase: other tiles a meeple may go on this turn | no |
 | `Draw` | each time a tile is drawn for a rack; can set it aside | yes |
 | `AfterPlace` | once a placed tile is down, in the meeple phase | yes |
 | `TurnStart` | as play passes to the next player | yes |
 | `FeatureScored` | for each scored feature, before its meeples go home | yes |
+
+When `MeepleTiles` opens up other tiles, `GetValidMeepleSpotsForPlayer` (and
+the board's `validMeepleSpots`) lists every legal spot as a coordinate and
+zone; a meeple there may not go on a finished feature.
+`GetValidMeeplePlacementsForPlayer` still lists the zones on the tile just
+placed, as before.
 
 Points that `TurnStart` gives come back at the end of `EndTurn`'s scored
 list; `FeatureScored`'s follow the feature they belong to.
