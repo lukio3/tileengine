@@ -119,12 +119,28 @@ func pdTurn(t *testing.T, b *GameBoard, mv *rand.Rand) (scored, final []ScoringE
 	for b.Turn.Phase == PhaseDragon {
 		moveDragonChecked(t, b, mv)
 	}
-	if spots := b.GetValidMeepleSpotsForPlayer(); len(spots) > 0 && mv.Intn(2) == 0 {
+	if fairy := b.ValidFairyMoves(); len(fairy) > 0 && mv.Intn(4) == 0 {
+		require.NoError(t, b.MoveFairy(pid, fairy[mv.Intn(len(fairy))]))
+	} else if spots := b.GetValidMeepleSpotsForPlayer(); len(spots) > 0 && mv.Intn(2) == 0 {
 		s := spots[mv.Intn(len(spots))]
 		require.NoError(t, b.PlaceMeeple(s.Coord, s.ZoneIndex, pid))
 	}
+	scoresBefore := map[string]int{}
+	for id, p := range b.Players {
+		scoresBefore[id] = p.InGameScore
+	}
 	scored, final, err := b.EndTurn()
 	require.NoError(t, err)
+	// Every point given during play is in the scored list.
+	got := map[string]int{}
+	for _, e := range scored {
+		got[e.GetPlayerID()] += e.GetPoints()
+	}
+	for id, p := range b.Players {
+		if b.State == GameStatePlaying {
+			assert.Equal(t, p.InGameScore-scoresBefore[id], got[id], "player %s", id)
+		}
+	}
 	return scored, final
 }
 
@@ -183,6 +199,9 @@ func moveDragonChecked(t *testing.T, b *GameBoard, mv *rand.Rand) {
 	}
 	after2 := pdState(t, b)
 	assert.Equal(t, to, *after2.Dragon)
+	if after2.Fairy != nil {
+		assert.NotEqual(t, *after2.Fairy, to, "the dragon never enters the fairy's tile")
+	}
 	if after2.Journey != nil {
 		assert.Equal(t, b.nextInOrder(s.Journey.Mover), after2.Journey.Mover)
 		assert.Equal(t, s.Journey.Steps+1, after2.Journey.Steps)
@@ -211,14 +230,31 @@ func checkMeeples(t *testing.T, b *GameBoard) {
 func playPD(t *testing.T, b *GameBoard, seed int64, each func()) {
 	t.Helper()
 	mv := rand.New(rand.NewSource(seed))
+	finalPoints := map[string]int{}
 	for turns := 0; b.State == GameStatePlaying; turns++ {
 		require.Less(t, turns, 500)
-		pdTurn(t, b, mv)
+		scored, final := pdTurn(t, b, mv)
+		for _, e := range append(scored, final...) {
+			switch e.(type) {
+			case *FairyTurnScoringEvent, *FairyFeatureScoringEvent:
+				pdFairyEvents++
+			}
+		}
+		for _, e := range final {
+			finalPoints[e.GetPlayerID()] += e.GetPoints()
+		}
 		if each != nil {
 			each()
 		}
 	}
+	// Every end-of-game point is in the final list.
+	for id, p := range b.Players {
+		assert.Equal(t, p.TotalScore-p.InGameScore, finalPoints[id], "player %s", id)
+	}
 }
+
+// pdFairyEvents counts the fairy's scoring events in the random games.
+var pdFairyEvents int
 
 // Before the first volcano, no dragon tile is dealt; once it is down,
 // every set-aside tile is back in the pile.
@@ -488,7 +524,7 @@ func TestPrincessDragonWholeGames(t *testing.T) {
 	if testing.Short() {
 		n = 5
 	}
-	pdDragonSteps = 0
+	pdDragonSteps, pdFairyEvents = 0, 0
 	for _, su := range setups {
 		for seed := int64(1); seed <= int64(n); seed++ {
 			b := pdGame(t, seed, su.lookahead, su.ids...)
@@ -499,4 +535,5 @@ func TestPrincessDragonWholeGames(t *testing.T) {
 		}
 	}
 	assert.Positive(t, pdDragonSteps)
+	assert.Positive(t, pdFairyEvents)
 }
