@@ -366,7 +366,7 @@ func (gb *GameBoard) snapshotPlace(player *Player) *placeSnapshot {
 		return nil
 	}
 	s := &placeSnapshot{
-		drawPile:              gb.DrawPile,
+		drawPile:              slices.Clone(gb.DrawPile),
 		tiles:                 len(gb.Tiles),
 		turn:                  gb.Turn,
 		lastPlacedTile:        gb.LastPlacedTile,
@@ -434,6 +434,9 @@ func (gb *GameBoard) refreshMeepleMoves() {
 // turnStart runs every expansion's TurnStart rule for the player whose
 // turn is beginning, and keeps the events for EndTurn to report.
 func (gb *GameBoard) turnStart(playerID string) {
+	// Only this turn's: a caller passing play with AdvanceTurn alone never
+	// collects them, and they mustn't pile up.
+	gb.turnStartEvents = nil
 	for _, r := range gb.actingRules() {
 		if r.TurnStart != nil {
 			gb.turnStartEvents = append(gb.turnStartEvents, r.TurnStart(gb, playerID)...)

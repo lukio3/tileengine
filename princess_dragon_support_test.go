@@ -2,17 +2,21 @@ package tileengine
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// No meeple goes on the tile the dragon is on, through a portal either.
-func TestNoMeepleOnTheDragonsTile(t *testing.T) {
+// The meeple rules follow the rulebook: no meeple on a volcano tile, then or
+// later through a portal; any other tile is fine, the dragon's included.
+func TestMeeplesOnTheDragonsTileAndVolcanoes(t *testing.T) {
 	b := pdGame(t, 1, 1, PrincessDragonExpansionID)
 	pid := b.Turn.PlayerID
-	pdPutTile(b, Coord{0, 0}, "pd-dragon-9", 0) // straight road, north to south
+	pdPutTile(b, Coord{0, 0}, "pd-dragon-9", 0)  // straight road, north to south
+	pdPutTile(b, Coord{1, 0}, "pd-volcano-4", 0) // a volcano the dragon has left
 	pdPutTile(b, Coord{0, 1}, "pd-dragon-9", 0)
 	dragon := Coord{0, 0}
 	require.NoError(t, b.savePrincessDragon(PrincessDragonState{Dragon: &dragon}))
@@ -20,13 +24,12 @@ func TestNoMeepleOnTheDragonsTile(t *testing.T) {
 	require.NoError(t, b.PlaceTileByID(pid, Coord{0, 2}, "pd-portal-6", 180))
 
 	spots := b.GetValidMeepleSpotsForPlayer()
-	require.NotEmpty(t, spots)
+	assert.Contains(t, spots, MeepleSpot{Coord: dragon, ZoneIndex: 1}, "the dragon's tile is open")
 	for _, sp := range spots {
-		assert.NotEqual(t, dragon, sp.Coord, "the portal doesn't open the dragon's tile")
+		assert.NotEqual(t, Coord{1, 0}, sp.Coord, "a volcano stays closed")
 	}
-	assert.Contains(t, spots, MeepleSpot{Coord: Coord{0, 1}, ZoneIndex: 1}, "a tile beside it is open")
-	assert.ErrorContains(t, b.PlaceMeeple(dragon, 1, pid), "dragon's tile")
-	require.NoError(t, b.PlaceMeeple(Coord{0, 1}, 1, pid))
+	assert.ErrorContains(t, b.PlaceMeeple(Coord{1, 0}, 0, pid), "volcano")
+	require.NoError(t, b.PlaceMeeple(dragon, 1, pid))
 }
 
 // The journey saves with lower-case names, like the rest of the board, and
@@ -105,10 +108,87 @@ func TestGameStateResponseCarriesTheMoves(t *testing.T) {
 	assert.Equal(t, []any{float64(0)}, m["validPrincessRemovals"])
 	assert.Equal(t, []any{float64(1)}, m["validFairyMoves"])
 
+	// A response of a response keeps them; the tile index isn't sent.
+	assert.Equal(t, r.FairyMoves, r.GameStateResponse().FairyMoves)
+	assert.Equal(t, r.PrincessRemovals, r.GameStateResponse().PrincessRemovals)
+
 	// A game without the expansion sends none of it.
 	plain := pdGame(t, 1, 1)
 	m = asJSON(plain)
 	for _, k := range []string{"validDragonMoves", "validFairyMoves", "validPrincessRemovals"} {
 		assert.NotContains(t, m, k)
 	}
+}
+
+// Players get how many tiles are still to come, never the pile's order. The
+// dragon tiles set aside for the first volcano count as still to come.
+func TestGameStateResponseHidesThePile(t *testing.T) {
+	b := pdGame(t, 1, 1, PrincessDragonExpansionID)
+	require.NoError(t, b.savePrincessDragon(PrincessDragonState{SetAside: []string{"pd-dragon-1", "pd-dragon-2"}}))
+	r := b.GameStateResponse()
+	assert.Nil(t, r.DrawPile)
+	assert.Equal(t, len(b.DrawPile)+2, r.TilesLeft)
+	assert.Equal(t, r.TilesLeft, r.GameStateResponse().TilesLeft, "kept by a response of a response")
+	raw, err := json.Marshal(r)
+	require.NoError(t, err)
+	var m map[string]any
+	require.NoError(t, json.Unmarshal(raw, &m))
+	assert.Nil(t, m["drawPile"], "the pile isn't sent")
+	assert.Equal(t, float64(len(b.DrawPile)+2), m["tilesLeft"])
+	assert.NotEmpty(t, b.DrawPile, "the board itself keeps it")
+
+	// Without the expansion, it's the pile alone.
+	plain := pdGame(t, 1, 1)
+	assert.Equal(t, len(plain.DrawPile), plain.GameStateResponse().TilesLeft)
+}
+
+// A client that passes play with AdvanceTurn alone holds no more than the
+// turn just begun's turn-start points.
+func TestTurnStartPointsDontPileUp(t *testing.T) {
+	b := pdBoard(t, Coord{0, 0}, grid(-1, 1, -1, 1)...)
+	second := otherPlayer(b)
+	addMeeple(b, second, Coord{1, 1})
+	s := pdState(t, b)
+	at, i := Coord{1, 1}, 0
+	s.Fairy, s.FairyMeeple = &at, &i
+	require.NoError(t, b.savePrincessDragon(s))
+	for n := 0; n < 6; n++ {
+		b.Turn.Phase = PhaseEnd
+		b.AdvanceTurn()
+		b.AdvanceTurn()
+		assert.LessOrEqual(t, len(b.turnStartEvents), 1)
+	}
+	assert.Equal(t, 3, b.Players[second].InGameScore, "the points are still given")
+}
+
+func init() {
+	// Reverses the draw pile where it lies, then refuses: the undo must
+	// still put the pile back as it was.
+	RegisterExpansion(&Expansion{ID: "test-afterplace-reorders", Version: 1,
+		Tiles: map[string]Tile{"afterplace-reorders": testExtraTile("afterplace-reorders")},
+		Rules: ExpansionRules{
+			AfterPlace: func(gb *GameBoard, _ Coord, _ Tile) error {
+				if len(gb.Tiles) == 2 {
+					slices.Reverse(gb.DrawPile)
+					return fmt.Errorf("refused after reordering")
+				}
+				return nil
+			},
+		},
+	})
+}
+
+func TestAfterPlaceUndoRestoresAPileReorderedInPlace(t *testing.T) {
+	b := gameWith(t, 2, "test-afterplace-reorders")
+	require.NoError(t, b.StartGame())
+	for len(b.Tiles) != 1 {
+		playFirstFit(t, b)
+	}
+	before := slices.Clone(b.DrawPile)
+	pid, held := b.Turn.PlayerID, heldTile(b)
+	opts := b.GetValidPlacementsForPlayer()[held.ID]
+	require.NotEmpty(t, opts)
+	err := b.PlaceTileByID(pid, opts[0].Coord, held.ID, opts[0].Rotations[0])
+	assert.ErrorContains(t, err, "refused after reordering")
+	assert.Equal(t, before, b.DrawPile)
 }

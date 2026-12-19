@@ -21,7 +21,8 @@ import (
 //     out from the pile itself, so it is the same every time the same game
 //     is played, and after a save and reload.
 //   - Volcano: the dragon flies to each new volcano at once. No meeple may
-//     be placed on a volcano tile, nor on whatever tile the dragon is on.
+//     be placed on a volcano tile, then or later through a magic portal.
+//     A meeple may go on any other tile, the dragon's included.
 //   - Dragon tile: once the dragon is on the board, placing a dragon tile
 //     sends it on a journey of up to six steps, before the meeple step.
 //     The player who placed the tile moves it one step, to a tile beside
@@ -238,13 +239,10 @@ func reshuffledPile(pile, aside []string, tilesPlaced int) []string {
 	return out
 }
 
-// pdCanPlaceMeeple refuses meeples on volcano tiles and on the dragon's tile.
+// pdCanPlaceMeeple refuses meeples on volcano tiles.
 func pdCanPlaceMeeple(gb *GameBoard, playerID string, coord Coord, zoneIndex int) error {
 	if gb.pdTileSymbol(coord) == SymbolVolcano {
 		return fmt.Errorf("meeples can't be placed on a volcano")
-	}
-	if s, err := gb.PrincessDragon(); err == nil && s.Dragon != nil && *s.Dragon == coord {
-		return fmt.Errorf("meeples can't be placed on the dragon's tile")
 	}
 	return nil
 }
@@ -491,6 +489,19 @@ func pdFeatureScored(gb *GameBoard, group *FeatureGroup, final bool) []ScoringEv
 		MeepleCoord:     m.Coord,
 		MeepleZoneIndex: m.ZoneIndex,
 	}}
+}
+
+// pdSetAside is how many dragon tiles are set aside, waiting for the first
+// volcano: still to come, though out of the draw pile.
+func (gb *GameBoard) pdSetAside() int {
+	if !gb.usesPrincessDragon() {
+		return 0
+	}
+	s, err := gb.PrincessDragon()
+	if err != nil {
+		return 0
+	}
+	return len(s.SetAside)
 }
 
 // usesPrincessDragon reports whether the game has the expansion on.

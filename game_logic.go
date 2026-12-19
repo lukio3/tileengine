@@ -494,22 +494,27 @@ const (
 )
 
 type GameBoard struct {
-	State                 GameState                   `json:"state"`
-	Tiles                 []PlacedTile                `json:"tiles"`
-	Meeples               []*Meeple                   `json:"meeples"`
-	Players               map[string]*Player          `json:"players"`
-	Turn                  Turn                        `json:"turn"`
-	Order                 []string                    `json:"order"`
-	Index                 int                         `json:"index"`
-	tileMap               map[Coord]PlacedTile        `json:"-"`
-	DrawPile              []string                    `json:"drawPile"`
-	ScoredFeatures        map[string]bool             `json:"-"`
-	CreatorID             string                      `json:"creatorId"`
-	CreatorName           string                      `json:"creatorName,omitempty"` // set when creator leaves player slot so they can rejoin with same name
-	Config                GameConfig                  `json:"config"`
-	LastPlacedTile        *Coord                      `json:"lastPlacedTile"`
-	TurnStartTime         *time.Time                  `json:"turnStartTime,omitempty"`
-	Winners               []string                    `json:"winners,omitempty"`
+	State          GameState            `json:"state"`
+	Tiles          []PlacedTile         `json:"tiles"`
+	Meeples        []*Meeple            `json:"meeples"`
+	Players        map[string]*Player   `json:"players"`
+	Turn           Turn                 `json:"turn"`
+	Order          []string             `json:"order"`
+	Index          int                  `json:"index"`
+	tileMap        map[Coord]PlacedTile `json:"-"`
+	DrawPile       []string             `json:"drawPile"`
+	ScoredFeatures map[string]bool      `json:"-"`
+	CreatorID      string               `json:"creatorId"`
+	CreatorName    string               `json:"creatorName,omitempty"` // set when creator leaves player slot so they can rejoin with same name
+	Config         GameConfig           `json:"config"`
+	LastPlacedTile *Coord               `json:"lastPlacedTile"`
+	TurnStartTime  *time.Time           `json:"turnStartTime,omitempty"`
+	Winners        []string             `json:"winners,omitempty"`
+	// TilesLeft is how many tiles are still to come: the draw pile, and any
+	// an expansion has set aside to come back later. GameStateResponse
+	// fills it in, and leaves DrawPile out, so players can't read the order
+	// the tiles will come in.
+	TilesLeft             int                         `json:"tilesLeft,omitempty"`
 	TileCatalog           map[string]Tile             `json:"-"` // Not saved: set it from CatalogFor(Config) after loading
 	ValidPlacements       map[string][]ValidPlacement `json:"validPlacements,omitempty"`
 	ValidMeeplePlacements []int                       `json:"validMeeplePlacements,omitempty"`
@@ -1517,6 +1522,10 @@ func (gb *GameBoard) AreAllTileRacksEmpty() bool {
 	return true
 }
 
+// AdvanceTurn moves the turn on one phase, and from the end of a turn to
+// the next player (or to the end of the game, whose scoring it returns).
+// Points an expansion gives as a turn begins are scored but only reported
+// by EndTurn and DiscardUnplayableTile, so pass play with those.
 func (gb *GameBoard) AdvanceTurn() []ScoringEvent {
 	switch gb.Turn.Phase {
 	case PhaseDraw:
@@ -1879,10 +1888,23 @@ func (gb *GameBoard) GetTiles() []PlacedTile {
 }
 
 // GameStateResponse is the board as a client sees it: everything but the
-// unexported fields, the scored-feature list and the tile catalog, with
-// Winners filled in. It carries the expansions' saved state, and the moves
-// the princess and dragon expansion offers now.
+// unexported fields, the scored-feature list, the tile catalog and the draw
+// pile (TilesLeft says how many tiles are still to come), with Winners
+// filled in. It carries the expansions' saved state, and the moves the
+// princess and dragon expansion offers now.
+//
+// Call it on the board itself. Called on a response, it keeps that
+// response's moves and tile count, which it couldn't work out again.
 func (gb *GameBoard) GameStateResponse() *GameBoard {
+	if gb.tileMap == nil {
+		r := *gb
+		r.Winners = gb.GetWinners()
+		if gb.DrawPile != nil {
+			r.TilesLeft = len(gb.DrawPile) + gb.pdSetAside()
+		}
+		r.DrawPile, r.ScoredFeatures, r.TileCatalog = nil, nil, nil
+		return &r
+	}
 	return &GameBoard{
 		State:                 gb.State,
 		Tiles:                 gb.Tiles,
@@ -1891,7 +1913,7 @@ func (gb *GameBoard) GameStateResponse() *GameBoard {
 		Turn:                  gb.Turn,
 		Order:                 gb.Order,
 		Index:                 gb.Index,
-		DrawPile:              gb.DrawPile,
+		TilesLeft:             len(gb.DrawPile) + gb.pdSetAside(),
 		CreatorID:             gb.CreatorID,
 		Config:                gb.Config,
 		LastPlacedTile:        gb.LastPlacedTile,

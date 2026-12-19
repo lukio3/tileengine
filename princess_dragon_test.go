@@ -60,6 +60,15 @@ func TestPrincessDragonTunnel(t *testing.T) {
 	assert.ElementsMatch(t, []EdgeSegment{WestMid, EastMid}, road.Edges)
 }
 
+// pd-princess-2: two cities, and the field between them that runs out to the
+// west side, all one field.
+func TestPrincessDragonTwoCitiesOneField(t *testing.T) {
+	assert.Equal(t, map[Feature][]int{
+		FeatureCity:  {1, 1},
+		FeatureField: {1},
+	}, pdFeatures(t, "pd-princess-2"))
+}
+
 // The monastery inside a city is a feature of its own.
 func TestPrincessDragonMonasteryInCity(t *testing.T) {
 	assert.Equal(t, map[Feature][]int{
@@ -417,8 +426,7 @@ func TestDragonJourney(t *testing.T) {
 	assert.Nil(t, s.Journey)
 	assert.Equal(t, Coord{2, 0}, *s.Dragon)
 	assert.Equal(t, PhaseMeeple, b.Turn.Phase)
-	assert.Empty(t, b.ValidMeeplePlacements, "the dragon is on the tile just placed: no meeple can go there")
-	assert.ErrorContains(t, b.PlaceMeeple(Coord{2, 0}, 0, first), "dragon's tile")
+	assert.NotEmpty(t, b.ValidMeeplePlacements, "a meeple may go on the dragon's tile")
 	assert.True(t, b.Meeples[3].Active, "nothing is eaten on the start tile")
 	_, err = b.MoveDragon(first, North)
 	assert.ErrorContains(t, err, "isn't moving")
