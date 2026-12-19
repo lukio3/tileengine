@@ -198,7 +198,7 @@ func playSeeded(t *testing.T, seed int64) (order []string, scores []int, tiles [
 		held := b.Players[pid].TileRack[0].ID
 		opts := b.GetValidPlacementsForPlayer()[held]
 		if len(opts) == 0 {
-			final, err := b.DiscardUnplayableTile(pid, held)
+			_, final, err := b.DiscardUnplayableTile(pid, held)
 			require.NoError(t, err)
 			for _, e := range final {
 				events = append(events, "final "+eventLine(e))
@@ -294,7 +294,7 @@ func lastTileUnplayable(t *testing.T, otherHasTile bool) *GameBoard {
 
 func TestLastDiscardEndsGame(t *testing.T) {
 	b := lastTileUnplayable(t, false)
-	_, err := b.DiscardUnplayableTile(b.Turn.PlayerID, "tile-C")
+	_, _, err := b.DiscardUnplayableTile(b.Turn.PlayerID, "tile-C")
 	require.NoError(t, err)
 	assert.Equal(t, GameStateFinished, b.State)
 	assert.NotEmpty(t, b.Winners)
@@ -303,7 +303,7 @@ func TestLastDiscardEndsGame(t *testing.T) {
 func TestLastDiscardPassesTurn(t *testing.T) {
 	b := lastTileUnplayable(t, true)
 	me := b.Turn.PlayerID
-	final, err := b.DiscardUnplayableTile(me, "tile-C")
+	_, final, err := b.DiscardUnplayableTile(me, "tile-C")
 	require.NoError(t, err)
 	assert.Nil(t, final)
 	assert.Equal(t, GameStatePlaying, b.State)

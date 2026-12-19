@@ -136,7 +136,7 @@ func playReplay(t *testing.T, s replaySetup) replayGame {
 			}
 		}
 		if held == "" {
-			final, err := b.DiscardUnplayableTile(pid, rack[0].ID)
+			_, final, err := b.DiscardUnplayableTile(pid, rack[0].ID)
 			require.NoError(t, err)
 			g.Discards++
 			for _, e := range final {

@@ -62,7 +62,7 @@ func TestMeepleSpotsAgreeWithPlaceMeeple(t *testing.T) {
 				held := heldTile(b)
 				opts := b.GetValidPlacementsForPlayer()[held.ID]
 				if len(opts) == 0 {
-					_, err := b.DiscardUnplayableTile(pid, held.ID)
+					_, _, err := b.DiscardUnplayableTile(pid, held.ID)
 					require.NoError(t, err)
 					continue
 				}

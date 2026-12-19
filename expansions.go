@@ -83,8 +83,8 @@ type ExpansionRules struct {
 	// turn begins (not for the game's first turn, and not once the game has
 	// ended). It may change the board. Scoring events it returns are listed
 	// after that turn's own scoring in the scored result of EndTurn, the
-	// call that passed play; DiscardUnplayableTile, which has no such
-	// result, still scores them but can't list them.
+	// call that passed play, or in the scored result of
+	// DiscardUnplayableTile when that call passes it.
 	TurnStart func(gb *GameBoard, playerID string) []ScoringEvent
 	// FeatureScored runs for each feature that is scored, during play
 	// (final false) or at the end of the game (final true), after the

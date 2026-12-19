@@ -168,6 +168,6 @@ func playFirstFit(t *testing.T, b *GameBoard) {
 			return
 		}
 	}
-	_, err := b.DiscardUnplayableTile(pid, b.Players[pid].TileRack[0].ID)
+	_, _, err := b.DiscardUnplayableTile(pid, b.Players[pid].TileRack[0].ID)
 	require.NoError(t, err)
 }

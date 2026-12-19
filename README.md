@@ -68,7 +68,8 @@ calling.)
 If the tile in hand fits nowhere, `DiscardUnplayableTile(pid, held)` swaps it
 for the next one in the bag. When the bag is empty the turn passes instead, and
 if that was the last tile in play the game ends and the end-of-game scoring is
-returned. (The older `DiscardTile` still works the way it always has, but is
+returned. Like `EndTurn` it returns `scored, final, err`: `scored` holds any
+points an expansion gives as the next player's turn begins. (The older `DiscardTile` still works the way it always has, but is
 deprecated: with the bag empty it leaves the player with no tile and the game
 doesn't move on.)
 
@@ -188,7 +189,8 @@ guards them.
   tile drawn before then is set aside and the player draws again; when the
   first volcano goes down, those tiles are shuffled back into the pile, in an
   order worked out from the pile so a game always repeats. The dragon flies to
-  each new volcano, and no meeple can go on a volcano tile.
+  each new volcano. No meeple can go on a volcano tile, nor on whatever tile
+  the dragon is on.
 - **Dragon:** placing a dragon tile sends the dragon on a journey of up to six
   steps, before the meeple step. The turn is in `PhaseDragon`, and each player
   in turn order, starting with the one who placed the tile, moves it one step
@@ -212,8 +214,12 @@ guards them.
 - It works with any tile lookahead, and alongside the river expansion.
 
 `PrincessDragon` returns the expansion's saved state: the dragon's tile, the
-journey under way and the fairy. The fairy's points come as
-`FairyTurnScoringEvent` and `FairyFeatureScoringEvent`.
+journey under way (whose go it is to move the dragon, as `mover`) and the
+fairy. The fairy's points come as `FairyTurnScoringEvent` and
+`FairyFeatureScoringEvent`. `GameStateResponse`, what clients get, carries the
+moves open now as `validDragonMoves`, `validFairyMoves` and
+`validPrincessRemovals` (the board's `DragonMoves`, `FairyMoves` and
+`PrincessRemovals`), so a client needn't work them out.
 
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are

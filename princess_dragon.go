@@ -21,7 +21,7 @@ import (
 //     out from the pile itself, so it is the same every time the same game
 //     is played, and after a save and reload.
 //   - Volcano: the dragon flies to each new volcano at once. No meeple may
-//     be placed on a volcano tile.
+//     be placed on a volcano tile, nor on whatever tile the dragon is on.
 //   - Dragon tile: once the dragon is on the board, placing a dragon tile
 //     sends it on a journey of up to six steps, before the meeple step.
 //     The player who placed the tile moves it one step, to a tile beside
@@ -133,12 +133,12 @@ type PrincessDragonState struct {
 // DragonJourney is a dragon journey under way.
 type DragonJourney struct {
 	// Mover is the player who moves the dragon next.
-	Mover string
+	Mover string `json:"mover"`
 	// Steps is how many steps the dragon has taken.
-	Steps int
+	Steps int `json:"steps"`
 	// Visited lists the tiles the dragon has been on during this journey,
 	// in order, starting with the tile it set out from.
-	Visited []Coord
+	Visited []Coord `json:"visited"`
 }
 
 func (s PrincessDragonState) empty() bool {
@@ -238,10 +238,13 @@ func reshuffledPile(pile, aside []string, tilesPlaced int) []string {
 	return out
 }
 
-// pdCanPlaceMeeple refuses meeples on volcano tiles.
+// pdCanPlaceMeeple refuses meeples on volcano tiles and on the dragon's tile.
 func pdCanPlaceMeeple(gb *GameBoard, playerID string, coord Coord, zoneIndex int) error {
 	if gb.pdTileSymbol(coord) == SymbolVolcano {
 		return fmt.Errorf("meeples can't be placed on a volcano")
+	}
+	if s, err := gb.PrincessDragon(); err == nil && s.Dragon != nil && *s.Dragon == coord {
+		return fmt.Errorf("meeples can't be placed on the dragon's tile")
 	}
 	return nil
 }

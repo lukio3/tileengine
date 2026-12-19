@@ -109,7 +109,7 @@ func pdTurn(t *testing.T, b *GameBoard, mv *rand.Rand) (scored, final []ScoringE
 		}
 	}
 	if tile.ID == "" {
-		f, err := b.DiscardUnplayableTile(pid, b.Players[pid].TileRack[0].ID)
+		_, f, err := b.DiscardUnplayableTile(pid, b.Players[pid].TileRack[0].ID)
 		require.NoError(t, err)
 		return nil, f
 	}
@@ -417,7 +417,8 @@ func TestDragonJourney(t *testing.T) {
 	assert.Nil(t, s.Journey)
 	assert.Equal(t, Coord{2, 0}, *s.Dragon)
 	assert.Equal(t, PhaseMeeple, b.Turn.Phase)
-	assert.NotEmpty(t, b.ValidMeeplePlacements)
+	assert.Empty(t, b.ValidMeeplePlacements, "the dragon is on the tile just placed: no meeple can go there")
+	assert.ErrorContains(t, b.PlaceMeeple(Coord{2, 0}, 0, first), "dragon's tile")
 	assert.True(t, b.Meeples[3].Active, "nothing is eaten on the start tile")
 	_, err = b.MoveDragon(first, North)
 	assert.ErrorContains(t, err, "isn't moving")

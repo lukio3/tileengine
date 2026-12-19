@@ -51,7 +51,7 @@ func main() {
 		held := b.Players[pid].TileRack[0].ID
 		options := b.GetValidPlacementsForPlayer()[held]
 		if len(options) == 0 {
-			_, err := b.DiscardUnplayableTile(pid, held) // fits nowhere: swap it, or pass if the bag is empty
+			_, _, err := b.DiscardUnplayableTile(pid, held) // fits nowhere: swap it, or pass if the bag is empty
 			must(err)
 			continue
 		}
