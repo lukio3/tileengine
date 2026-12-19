@@ -35,6 +35,10 @@ type Expansion struct {
 // ExpansionRules are the points where an expansion's rules join the game.
 // Each is optional. When a game has several expansions they run in the
 // order GameConfig.Expansions lists them, and the first error wins.
+//
+// Deal, CanPlace and CanPlaceMeeple only check or set up; Draw, AfterPlace,
+// TurnStart and FeatureScored act during play and may change the board, as
+// each one's comment says. A game with no expansions runs none of them.
 type ExpansionRules struct {
 	// Deal runs once, in StartGame, after the turn order is drawn and
 	// before any tile is dealt to a rack. It may rearrange gb.DrawPile and
@@ -52,6 +56,37 @@ type ExpansionRules struct {
 	// zoneIndex of the tile at coord, once the core rules allow it. Return
 	// an error to refuse. It must not change the board.
 	CanPlaceMeeple func(gb *GameBoard, playerID string, coord Coord, zoneIndex int) error
+
+	// Draw runs each time a tile is taken off the draw pile for a rack,
+	// with the tile's key. Return true to deal it as usual. Return false to
+	// set it aside: it is already off the pile, it goes in no rack, and the
+	// engine draws the next tile instead; keeping track of it (in
+	// ExpansionState, say) is then up to the expansion. It may change the
+	// board.
+	Draw func(gb *GameBoard, tileKey string) (keep bool)
+	// AfterPlace runs once a tile placed in a turn is on the board and the
+	// turn has moved on to the meeple phase, with ValidMeeplePlacements
+	// worked out. It may change the board, including the turn's phase, for
+	// example to give the turn a step of its own before the meeple step. If
+	// it returns an error, PlaceTile returns it and puts back the tile, the
+	// rack, the draw pile, the turn and the expansion state as they were
+	// before the placement, so check everything that can fail before
+	// changing meeples or scores.
+	AfterPlace func(gb *GameBoard, coord Coord, tile Tile) error
+	// TurnStart runs each time play passes to the next player, as their
+	// turn begins (not for the game's first turn, and not once the game has
+	// ended). It may change the board. Scoring events it returns are listed
+	// after that turn's own scoring in the scored result of EndTurn, the
+	// call that passed play; DiscardUnplayableTile, which has no such
+	// result, still scores them but can't list them.
+	TurnStart func(gb *GameBoard, playerID string) []ScoringEvent
+	// FeatureScored runs for each feature that is scored, during play
+	// (final false) or at the end of the game (final true), after the
+	// feature's own points are given and before its meeples go home, so
+	// group.Meeples still lists them. It runs for every scored feature that
+	// has a meeple on it, including one at game end that scores no points.
+	// It may change scores; events it returns follow the feature's own.
+	FeatureScored func(gb *GameBoard, group *FeatureGroup, final bool) []ScoringEvent
 }
 
 // ExpansionRef switches one expansion on in a GameConfig.
@@ -265,6 +300,130 @@ func (gb *GameBoard) expansionsAllowMeeple(playerID string, coord Coord, zoneInd
 		}
 	}
 	return nil
+}
+
+// actingRules is expansionRules for hooks that can't report an error: a
+// game whose expansions can't be found runs none of them.
+func (gb *GameBoard) actingRules() []ExpansionRules {
+	if len(gb.Config.Expansions) == 0 {
+		return nil
+	}
+	rules, err := gb.expansionRules()
+	if err != nil {
+		return nil
+	}
+	return rules
+}
+
+// nextTile takes the next tile off the draw pile for a rack, asking every
+// expansion's Draw rule and drawing again while one sets the tile aside. It
+// reports false when the pile runs out, or when the next tile isn't in the
+// catalog, which is left on the pile.
+func (gb *GameBoard) nextTile() (Tile, bool) {
+	rules := gb.actingRules()
+	for len(gb.DrawPile) > 0 {
+		key := gb.DrawPile[0]
+		tile, ok := gb.TileCatalog[key]
+		if !ok {
+			return Tile{}, false
+		}
+		gb.DrawPile = gb.DrawPile[1:]
+		keep := true
+		for _, r := range rules {
+			if r.Draw != nil && !r.Draw(gb, key) {
+				keep = false
+				break
+			}
+		}
+		if keep {
+			return tile, true
+		}
+	}
+	return Tile{}, false
+}
+
+// placeSnapshot is what PlaceTile puts back if an AfterPlace rule fails.
+type placeSnapshot struct {
+	rack                  []Tile
+	drawPile              []string
+	tiles                 int
+	turn                  Turn
+	lastPlacedTile        *Coord
+	validPlacements       map[string][]ValidPlacement
+	validMeeplePlacements []int
+	expansionState        map[string]json.RawMessage
+}
+
+func (gb *GameBoard) snapshotPlace(player *Player) *placeSnapshot {
+	if len(gb.actingRules()) == 0 {
+		return nil
+	}
+	s := &placeSnapshot{
+		drawPile:              gb.DrawPile,
+		tiles:                 len(gb.Tiles),
+		turn:                  gb.Turn,
+		lastPlacedTile:        gb.LastPlacedTile,
+		validPlacements:       gb.ValidPlacements,
+		validMeeplePlacements: gb.ValidMeeplePlacements,
+	}
+	if player != nil {
+		s.rack = slices.Clone(player.TileRack)
+	}
+	if gb.ExpansionState != nil {
+		s.expansionState = make(map[string]json.RawMessage, len(gb.ExpansionState))
+		for k, v := range gb.ExpansionState {
+			s.expansionState[k] = v
+		}
+	}
+	return s
+}
+
+// afterPlace runs every expansion's AfterPlace rule for the tile just
+// placed at coord, undoing the placement if one fails.
+func (gb *GameBoard) afterPlace(coord Coord, tile Tile, player *Player, snap *placeSnapshot) error {
+	for _, r := range gb.actingRules() {
+		if r.AfterPlace == nil {
+			continue
+		}
+		if err := r.AfterPlace(gb, coord, tile); err != nil {
+			if snap != nil {
+				if player != nil {
+					player.TileRack = snap.rack
+				}
+				gb.DrawPile = snap.drawPile
+				gb.Tiles = gb.Tiles[:snap.tiles]
+				delete(gb.tileMap, coord)
+				gb.Turn = snap.turn
+				gb.LastPlacedTile = snap.lastPlacedTile
+				gb.ValidPlacements = snap.validPlacements
+				gb.ValidMeeplePlacements = snap.validMeeplePlacements
+				gb.ExpansionState = snap.expansionState
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// turnStart runs every expansion's TurnStart rule for the player whose
+// turn is beginning, and keeps the events for EndTurn to report.
+func (gb *GameBoard) turnStart(playerID string) {
+	for _, r := range gb.actingRules() {
+		if r.TurnStart != nil {
+			gb.turnStartEvents = append(gb.turnStartEvents, r.TurnStart(gb, playerID)...)
+		}
+	}
+}
+
+// featureScored runs every expansion's FeatureScored rule for group.
+func (gb *GameBoard) featureScored(group *FeatureGroup, final bool) []ScoringEvent {
+	var events []ScoringEvent
+	for _, r := range gb.actingRules() {
+		if r.FeatureScored != nil {
+			events = append(events, r.FeatureScored(gb, group, final)...)
+		}
+	}
+	return events
 }
 
 // PlaceStartTile puts a tile from the draw pile on the board before the

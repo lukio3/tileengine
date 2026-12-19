@@ -177,8 +177,21 @@ that are laid before any other.
   higher `TileLookahead`.
 
 To write your own, fill in an `Expansion` with its tiles and any
-`ExpansionRules` (a setup step, and limits on where tiles and meeples may go)
-and call `RegisterExpansion` at init time.
+`ExpansionRules`, and call `RegisterExpansion` at init time. The rules are
+optional hooks, run in the order the game lists its expansions:
+
+| Hook | Runs | May change the board |
+|---|---|---|
+| `Deal` | once, in `StartGame`, before racks are dealt | yes |
+| `CanPlace` | for every tile placement and legal-move list | no |
+| `CanPlaceMeeple` | for every meeple placement and legal-move list | no |
+| `Draw` | each time a tile is drawn for a rack; can set it aside | yes |
+| `AfterPlace` | once a placed tile is down, in the meeple phase | yes |
+| `TurnStart` | as play passes to the next player | yes |
+| `FeatureScored` | for each scored feature, before its meeples go home | yes |
+
+Points that `TurnStart` gives come back at the end of `EndTurn`'s scored
+list; `FeatureScored`'s follow the feature they belong to.
 
 ## Saving and loading
 
