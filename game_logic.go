@@ -99,10 +99,16 @@ const (
 	// the same position.
 	BonusInn       BonusType = "inn"
 	BonusCathedral BonusType = "cathedral"
+	// BonusWine, BonusGrain and BonusCloth mark a city with goods in it, for
+	// whoever finishes it. The core rules only carry them too.
+	BonusWine  BonusType = "wine"
+	BonusGrain BonusType = "grain"
+	BonusCloth BonusType = "cloth"
 )
 
 // ZoneBonus is something drawn on a zone that can change what its feature
-// scores (a shield, an inn or a cathedral), with its own position.
+// scores (a shield, an inn or a cathedral) or what it gives (goods), with its
+// own position.
 // When present, X and Y are in 0-100 (same convention as FeatureZone).
 type ZoneBonus struct {
 	Type BonusType `json:"type"`
@@ -779,7 +785,7 @@ func (gb *GameBoard) featuresInBoardOrder() []*FeatureGroup {
 
 // majorityOwners lists the players with the most meeples in meepleCounts
 // (see meepleStrength), in turn order, so tied owners are always scored in
-// the same order.
+// the same order. It is empty when no one has any strength there.
 func (gb *GameBoard) majorityOwners(meepleCounts map[string]int) []string {
 	max := 0
 	for _, count := range meepleCounts {
@@ -787,10 +793,13 @@ func (gb *GameBoard) majorityOwners(meepleCounts map[string]int) []string {
 			max = count
 		}
 	}
+	if max == 0 {
+		return nil
+	}
 	var owners []string
 	listed := make(map[string]bool, len(meepleCounts))
 	for _, playerID := range gb.Order {
-		if meepleCounts[playerID] == max && max > 0 {
+		if meepleCounts[playerID] == max {
 			owners = append(owners, playerID)
 			listed[playerID] = true
 		}

@@ -31,17 +31,25 @@
 // FeatureScored and MeepleStep act during play, GameEnd acts once after it, and
 // FeaturePoints can change what a feature scores. An expansion can save state of its own
 // with the board (SaveExpansionState), and give each player pieces beside
-// their meeples that count as more than one (PieceKind, PlacePiece). Four expansions are built in: the
-// river expansion (RiverExpansion), 12 river tiles laid from a spring before
-// any other tile, and the princess and dragon expansion
-// (PrincessDragonExpansion), with a dragon that eats meeples (MoveDragon), a
-// fairy that guards them (MoveFairy), princesses that send knights home
-// (PrincessRemoveKnight) and magic portals, and the Smelly Swamp Man
-// (SmellySwampManExpansion), with fog tiles that fit anywhere (FeatureFog) and
-// a figure who makes any city or road he is in score nothing (PlaceSwampMan,
-// MoveSwampMan), and inns and cathedrals (InnsCathedralsExpansion), which
-// make a finished road or city score more and an unfinished one nothing, with
-// a big meeple for each player that counts as two. CatalogFor returns the tiles a game is
-// played with, the catalog plus its expansions; set GameBoard.TileCatalog
-// from it after loading a saved game, then call RebuildTileMap.
+// their meeples that count as more than one (PieceKind, PlacePiece).
+//
+// These expansions are built in:
+//
+//   - RiverExpansion: 12 river tiles laid from a spring before any other
+//     tile.
+//   - PrincessDragonExpansion: a dragon that eats meeples (MoveDragon), a
+//     fairy that guards them (MoveFairy), princesses that send knights home
+//     (PrincessRemoveKnight) and magic portals.
+//   - SmellySwampManExpansion: fog tiles that fit anywhere (FeatureFog) and a
+//     figure who makes any city or road he is in score nothing
+//     (PlaceSwampMan, MoveSwampMan).
+//   - InnsCathedralsExpansion: inns and cathedrals, which make a finished
+//     road or city score more and an unfinished one nothing, and a big
+//     meeple for each player that counts as two.
+//   - TradersBuildersExpansion: goods for whoever finishes a city, worth
+//     points at the end to the player with the most of each kind.
+//
+// CatalogFor returns the tiles a game is played with, the catalog plus its
+// expansions; set GameBoard.TileCatalog from it after loading a saved game,
+// then call RebuildTileMap.
 package tileengine
