@@ -104,7 +104,9 @@ type ExpansionRules struct {
 	// meeples there, during play (final false) or at the end of the game
 	// (final true), with the points the core rules give; it returns the
 	// points to give instead. Several expansions' rules run in turn, each
-	// given the last one's answer. A feature whose points it cuts to 0 still
+	// given the last one's answer. A rule that adds points should leave a 0
+	// at 0, so that a feature another rule made worthless stays so, whichever
+	// order the game lists them in. A feature whose points it cuts to 0 still
 	// gets its scoring event, with 0 points, during play and at the end. It
 	// must not change the board, and may be asked about the same feature
 	// more than once.
