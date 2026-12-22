@@ -20,7 +20,12 @@ const (
 	// Its edges match only other river edges, so the river splits fields the
 	// way a road does. A river never scores and no meeple may stand on one.
 	FeatureRiver = "river"
-	MaxPlayers   = 5
+	// FeatureFog is a tile whose every side matches whatever it touches,
+	// like the fog tiles of the Smelly Swamp Man expansion. A fog zone covers
+	// the whole tile. It never joins a feature, takes no meeple and scores
+	// nothing; a city or road side that touches it counts as closed.
+	FeatureFog = "fog"
+	MaxPlayers = 5
 )
 
 type GameConfig struct {
@@ -1267,7 +1272,7 @@ func (gb *GameBoard) fitsAt(coord Coord, tile Tile) error {
 			ours = &p
 		}
 		theirs := neighborTile.Tile.sideProfile(oppositeSide(dir))
-		if ours[sideIndex(dir)] != theirs {
+		if ours[sideIndex(dir)] != theirs && !ours[sideIndex(dir)].isFog() && !theirs.isFog() {
 			return fmt.Errorf("edge segment mismatch at %v", dir)
 		}
 	}
@@ -1287,6 +1292,23 @@ type sideProfile struct {
 	fullType Feature
 	has      [3]bool
 	types    [3]Feature
+}
+
+// isFog reports whether a side is a fog side, which matches any side.
+func (p sideProfile) isFog() bool {
+	return p.full && p.fullType == FeatureFog
+}
+
+// isFogTile reports whether every side of t is fog.
+func (t Tile) isFogTile() bool {
+	return len(t.Zones) == 1 && t.Zones[0].Type == FeatureFog
+}
+
+// closedByFog reports whether neighbor, the tile next to ours in
+// direction d, shows a fog side towards us, so a city or road edge of ours
+// there counts as closed.
+func (gb *GameBoard) closedByFog(neighbor PlacedTile, d Direction) bool {
+	return neighbor.Tile.sideProfile(oppositeSide(d)).isFog()
 }
 
 func sideIndex(d Direction) int {
@@ -1472,6 +1494,9 @@ func (gb *GameBoard) CanPlaceMeepleAt(playerID string, coord Coord, zoneIndex in
 
 	if tile.Tile.Zones[zoneIndex].Type == FeatureRiver {
 		return fmt.Errorf("meeples can't be placed on a river")
+	}
+	if tile.Tile.Zones[zoneIndex].Type == FeatureFog {
+		return fmt.Errorf("meeples can't be placed on fog")
 	}
 
 	// Check if there's already a meeple on this specific tile and zone
@@ -2171,6 +2196,9 @@ func (gb *GameBoard) IsCityComplete(group *FeatureGroup) bool {
 			if !exists {
 				return false // open edge
 			}
+			if gb.closedByFog(neighborTile, segment.BaseDirection()) {
+				continue // fog closes the city here
+			}
 
 			oppositeSegment := opposite(segment)
 			connected := false
@@ -2228,6 +2256,9 @@ func (gb *GameBoard) IsRoadComplete(group *FeatureGroup) bool {
 			if !exists {
 				roadEndpoints++
 				continue
+			}
+			if gb.closedByFog(neighborTile, segment.BaseDirection()) {
+				continue // fog closes the road here
 			}
 
 			// Check if the neighboring tile has a road connecting back
@@ -2827,6 +2858,16 @@ func (gb *GameBoard) GetValidPlacementsForTile(tile Tile) []ValidPlacement {
 
 	// Work out each rotation once, not once per position.
 	rotations := [4]int{0, 90, 180, 270}
+	if tile.isFogTile() {
+		// Every rotation of a fog tile is the same move: list it once.
+		validPlacements = make([]ValidPlacement, 0, len(emptyPositions))
+		for _, coord := range emptyPositions {
+			if gb.canPlace(coord, tile) == nil {
+				validPlacements = append(validPlacements, ValidPlacement{Coord: coord, Rotations: []int{0}})
+			}
+		}
+		return validPlacements
+	}
 	var rotated [4]Tile
 	for i, r := range rotations {
 		rotated[i] = tile.Rotated(r)
@@ -2928,8 +2969,8 @@ func (gb *GameBoard) GetValidMeeplePlacementsForPlayer() []int {
 
 		// Check if the connected feature network already has a meeple
 		targetZone := tile.Tile.Zones[zoneIndex]
-		if targetZone.Type == FeatureRiver {
-			continue // no meeple may stand on a river
+		if targetZone.Type == FeatureRiver || targetZone.Type == FeatureFog {
+			continue // no meeple may stand on a river or on fog
 		}
 
 		// Find the feature group that contains this specific zone
