@@ -86,8 +86,12 @@ func (gb *GameBoard) pieceKinds() []PieceKind {
 	return kinds
 }
 
-// dealPieces gives every player the pieces the game's expansions add.
+// dealPieces gives every player the pieces and extra meeples the game's
+// expansions add.
 func (gb *GameBoard) dealPieces() {
+	for _, p := range gb.Players {
+		p.Meeples += gb.extraMeeples()
+	}
 	kinds := gb.pieceKinds()
 	if len(kinds) == 0 {
 		return
@@ -98,6 +102,20 @@ func (gb *GameBoard) dealPieces() {
 			p.Supply[k.ID] = k.PerPlayer
 		}
 	}
+}
+
+// extraMeeples is how many ordinary meeples the game's expansions add to
+// each player's.
+func (gb *GameBoard) extraMeeples() int {
+	expansions, err := gameExpansions(gb.Config)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range expansions {
+		n += e.ExtraMeeples
+	}
+	return n
 }
 
 // meepleStrength adds up each player's active meeples in group for the

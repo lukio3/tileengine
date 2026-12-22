@@ -52,6 +52,8 @@
 //     who earns second turns and a pig that scores fields during play.
 //   - HillsSheepExpansion: a shepherd who gathers a flock in a field until a
 //     wolf comes, hills that break ties and vineyards for monasteries.
+//   - BigTopExpansion: a big top that scores the meeples round it whenever it
+//     moves on, pyramids of acrobats and a ringmistress for each player.
 //
 // CatalogFor returns the tiles a game is played with, the catalog plus its
 // expansions; set GameBoard.TileCatalog from it after loading a saved game,

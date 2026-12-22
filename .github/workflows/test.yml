@@ -27,7 +27,7 @@ jobs:
       - name: Example plays a full game with the princess and dragon
         run: go run ./examples/random -players 4 -seed 3 -expansions princess-dragon
       - name: Example plays a full game with the river, then the princess and dragon
-        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon
+        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon,big-top
       - name: Example plays a full game with the Smelly Swamp Man
         run: go run ./examples/random -players 4 -seed 3 -expansions smelly-swamp-man
       - name: Example plays a full game with inns and cathedrals
@@ -36,5 +36,7 @@ jobs:
         run: go run ./examples/random -players 4 -seed 3 -expansions traders-builders
       - name: Example plays a full game with hills and sheep
         run: go run ./examples/random -players 4 -seed 3 -expansions hills-sheep
+      - name: Example plays a full game with the big top
+        run: go run ./examples/random -players 4 -seed 3 -expansions big-top
       - name: Example plays a full game with every expansion
-        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon,smelly-swamp-man,inns-cathedrals,traders-builders,hills-sheep
+        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon,smelly-swamp-man,inns-cathedrals,traders-builders,hills-sheep,big-top

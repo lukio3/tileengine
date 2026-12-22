@@ -25,7 +25,12 @@ const (
 	// the whole tile. It never joins a feature, takes no meeple and scores
 	// nothing; a city or road side that touches it counts as closed.
 	FeatureFog = "fog"
-	MaxPlayers = 5
+	// FeatureAcrobats and FeatureCircus are the sites of the big top
+	// expansion, in the middle of a tile. Roads end at them. Only the
+	// expansion's own moves put a meeple on one (see BigTopExpansion).
+	FeatureAcrobats = "acrobats"
+	FeatureCircus   = "circus"
+	MaxPlayers      = 5
 )
 
 type GameConfig struct {
@@ -1660,7 +1665,7 @@ func (gb *GameBoard) canClaim(playerID string, kind PieceKind, coord Coord, zone
 // type: it isn't a feature a player can claim.
 func (f Feature) closedToMeeples() bool {
 	switch f {
-	case FeatureRiver, FeatureFog:
+	case FeatureRiver, FeatureFog, FeatureAcrobats, FeatureCircus:
 		return true
 	}
 	return false
@@ -2256,7 +2261,8 @@ func (gb *GameBoard) EndGame() []ScoringEvent {
 	}
 
 	// Calculate end-game scoring (adds to TotalScore)
-	scoringEvents := gb.ScoreIncompleteFeatures()
+	scoringEvents := gb.beforeFinal()
+	scoringEvents = append(scoringEvents, gb.ScoreIncompleteFeatures()...)
 	scoringEvents = append(scoringEvents, gb.gameEnd()...)
 	gb.State = GameStateFinished
 	gb.Winners = gb.GetWinners() // Populate the Winners field
