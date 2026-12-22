@@ -46,5 +46,7 @@ jobs:
         run: go run ./examples/random -players 4 -seed 3 -expansions count-king-robber
       - name: Example plays a full game with the second river
         run: go run ./examples/random -players 4 -seed 3 -expansions river-two
+      - name: Example plays a full game with the tower
+        run: go run ./examples/random -players 4 -seed 3 -expansions tower
       - name: Example plays a full game with every expansion
-        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon,smelly-swamp-man,inns-cathedrals,traders-builders,hills-sheep,big-top,abbey-mayor,bridges-castles-bazaars,count-king-robber,river-two
+        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon,smelly-swamp-man,inns-cathedrals,traders-builders,hills-sheep,big-top,abbey-mayor,bridges-castles-bazaars,count-king-robber,river-two,tower

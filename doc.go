@@ -63,6 +63,8 @@
 //     and the longest road.
 //   - RiverTwoExpansion: a second river, which forks, to lay by itself or
 //     together with the first.
+//   - TowerExpansion: towers that grow as thieves come by, and watchmen on them
+//     who score when they do.
 //
 // CatalogFor returns the tiles a game is played with, the catalog plus its
 // expansions; set GameBoard.TileCatalog from it after loading a saved game,
