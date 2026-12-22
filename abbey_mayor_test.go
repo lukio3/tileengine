@@ -22,7 +22,7 @@ func TestAbbeyMayorTiles(t *testing.T) {
 		"am-9":         "CRRF city:N road:ES field:SW>0 field:E>0 field:ES",
 		"am-10":        "CFRR city:N road:SW field:ES>0 field:W>0 field:SW",
 		"am-11":        "RCRC city:EW+shield road:NS field:N>0 field:N>0 field:S>0",
-		"am-12":        "RFRR road:N road:S road:W field:NES field:NW field:SW",
+		"am-12":        "RFRR road:NSW field:NES field:NW field:SW",
 		TownHallTileID: "TTTT townhall:NESW",
 	})
 	b := gameWith(t, 1, AbbeyMayorExpansionID)
@@ -35,7 +35,7 @@ func TestAbbeyMayorTiles(t *testing.T) {
 // What each road that ends on a tile with a city leads to, read tile by tile.
 func TestWhereRoadsEnd(t *testing.T) {
 	all := StarterCatalog()
-	for _, id := range []string{InnsCathedralsExpansionID, TradersBuildersExpansionID, HillsSheepExpansionID, BigTopExpansionID, AbbeyMayorExpansionID, BridgesCastlesExpansionID, PrincessDragonExpansionID, RiverExpansionID} {
+	for _, id := range []string{InnsCathedralsExpansionID, TradersBuildersExpansionID, HillsSheepExpansionID, BigTopExpansionID, AbbeyMayorExpansionID, BridgesCastlesExpansionID, PrincessDragonExpansionID, RiverExpansionID, RiverTwoExpansionID, CountKingExpansionID, TowerExpansionID, SiegeExpansionID} {
 		e, err := GetExpansion(id)
 		require.NoError(t, err)
 		for _, tile := range e.Tiles {
@@ -54,6 +54,9 @@ func TestWhereRoadsEnd(t *testing.T) {
 		"tb-grain-2": "1:[0]", "tb-grain-3": "1:[0]", "tb-grain-4": "2:[0]", "tb-grain-6": "1:[0]",
 		"tb-plain-1": "1:[2] 2:[1]", "tb-plain-4": "1:[0]",
 		"tb-wine-1": "1:[0] 2:[0]", "tb-wine-5": "1:[0]", "tb-wine-6": "1:[0]", "tb-wine-8": "1:[0] 2:[0]", "tb-wine-9": "1:[0]",
+		"ck-plain-1": "1:[0] 2:[0]", "ck-plain-2": "1:[0]", "ck-plain-4": "1:[0]", "ck-shrine-3": "2:[]", "river-two-07": "2:[]",
+		"sd-16": "1:[2 3] 2:[1 3] 3:[1 2]", "sd-18": "1:[0]", "sd-fort-1": "1:[]",
+		"tw-thief-3": "1:[0]", "tw-thief-8": "1:[0]", "tw-thief-11": "1:[0]",
 		"tile-L": "1:[2 3] 2:[1 3] 3:[1 2]", "tile-S": "1:[0]", "tile-T": "1:[0]",
 	}
 	got := map[string]string{}

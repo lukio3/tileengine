@@ -65,6 +65,7 @@
 //     together with the first.
 //   - TowerExpansion: towers that grow as thieves come by, and watchmen on them
 //     who score when they do.
+//   - SiegeExpansion: a fortress to defend, and catapults that come for it.
 //
 // CatalogFor returns the tiles a game is played with, the catalog plus its
 // expansions; set GameBoard.TileCatalog from it after loading a saved game,

@@ -14,6 +14,7 @@
 //	go run ./examples/random -players 3 -seed 7 -expansions count-king-robber
 //	go run ./examples/random -players 3 -seed 7 -expansions river-two
 //	go run ./examples/random -players 3 -seed 7 -expansions tower
+//	go run ./examples/random -players 3 -seed 7 -expansions siege-defense
 package main
 
 import (

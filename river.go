@@ -155,6 +155,10 @@ func openRiverEnds(gb *GameBoard) []riverEnd {
 		if steps++; zi < 0 || steps > 2*len(gb.Tiles) {
 			return
 		}
+		if placed.Tile.ID == fortRiverIn { // under the fortress and out on the far side
+			follow(riverEnd{at: fortExit, heading: East, bend: end.bend})
+			return
+		}
 		for _, out := range riverExits(placed.Tile.Zones[zi], oppositeSide(end.heading)) {
 			next := riverEnd{at: end.at.neighbor(out), heading: out, bend: end.bend}
 			if t := turnOf(end.heading, out); t != straight {
