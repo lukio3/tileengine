@@ -10,6 +10,7 @@
 //	go run ./examples/random -players 3 -seed 7 -expansions hills-sheep
 //	go run ./examples/random -players 3 -seed 7 -expansions big-top
 //	go run ./examples/random -players 3 -seed 7 -expansions abbey-mayor
+//	go run ./examples/random -players 3 -seed 7 -expansions bridges-castles-bazaars
 package main
 
 import (

@@ -414,6 +414,35 @@ pieces are in `Player.Supply` and go down with `PlacePiece`, instead of a meeple
 `AbbeyMayor` returns the expansion's saved state: who has placed their town hall,
 which scarecrows lie down, and the messengers about to ride.
 
+**The bridges, castles and bazaars expansion** (`"bridges-castles-bazaars"`) is
+12 tiles, and 12 bridges, 6 castles and 6 barns that anyone may build with while
+they last, one thing in a turn at most.
+
+- **Bridges:** a tile with only field on two opposite sides also fits with one of
+  them against an open road. The legal-move lists include these places, and the
+  tile goes on the board with a bridge that carries the road straight across: one
+  more road zone, its last, marked `BonusBridge`. Fields pass under it, and a
+  meeple may go on it or on anything below. No two bridges may touch. Each scores
+  3 points when its road is finished, and 1 at the end if it isn't.
+- **Castles:** when a tile finishes a city of exactly two segments, with nobody in
+  it but at most an ordinary meeple, its player may build a castle there
+  (`MoveCastle`). The city doesn't score, and the meeple stays as a maiden. An
+  empty castle takes a meeple the turn it is built. In a later turn a player may
+  take a maiden home instead of placing a meeple (`MoveRecall`), for 1 point for
+  each meeple in any city or castle, hers included.
+- **Barns:** when a tile completes a corner of four with only field round it, where
+  its player has a farmer, they may build a barn there (`MoveBarn`) and move the
+  farmer onto it. After the meeple step they score 1 point for each farmer on the
+  board. He is still a farmer, but moves to no other barn.
+- When there is a castle or barn to build the turn waits in `PhaseStep`, with
+  `MoveNoBuilding` first. The bazaars on the tiles are only drawings (`TileMarks`
+  gives them): there are no auctions.
+- It works with any tile lookahead and alongside the other expansions.
+
+`BridgesCastles` returns the expansion's saved state: the castles and barns.
+`BridgesLeft` counts the bridges still to be built. The points come as
+`BonusScoringEvent`s, of kind `maiden` and `barn`.
+
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are
 optional hooks, run in the order the game lists its expansions:
