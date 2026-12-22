@@ -506,6 +506,11 @@ const (
 type Turn struct {
 	PlayerID string    `json:"playerId"`
 	Phase    TurnPhase `json:"phase"`
+	// Stage and StageAt are set in PhaseStep only: the point the turn has
+	// reached, and which of the game's expansions, by its place in
+	// GameConfig.Expansions, is waiting for a choice.
+	Stage   Stage `json:"stage,omitempty"`
+	StageAt int   `json:"stageAt,omitempty"`
 }
 
 type GameState string
@@ -567,6 +572,9 @@ type GameBoard struct {
 	// way. ValidMeeplePlacements and ValidMeepleSpots are for ordinary
 	// meeples only, so a player may have moves here when those are empty.
 	PiecePlacements map[string][]MeepleSpot `json:"validPiecePlacements,omitempty"`
+	// Moves is the other moves the game's expansions offer now (ValidMoves),
+	// filled in the same way.
+	Moves []Move `json:"validMoves,omitempty"`
 	// ExpansionState is each expansion's own saved state, keyed by
 	// expansion ID, for expansions whose rules keep track of something
 	// beyond tiles and meeples. Expansions read and write it with
@@ -1792,6 +1800,9 @@ func sameShape(a, b Tile) bool {
 // scored holds this turn's scoring, followed by any points an expansion
 // gives as the next player's turn begins; final holds the end-of-game
 // scoring and is only set on the turn that ends the game.
+//
+// An expansion may put a choice to a player on the way. The turn is then in
+// PhaseStep, and DoMove carries on from there and returns the rest.
 func (gb *GameBoard) EndTurn() (scored, final []ScoringEvent, err error) {
 	if gb.State != GameStatePlaying {
 		return nil, nil, fmt.Errorf("game is not in progress")
@@ -1802,20 +1813,15 @@ func (gb *GameBoard) EndTurn() (scored, final []ScoringEvent, err error) {
 	if gb.Turn.Phase == PhaseSwampMan {
 		return nil, nil, fmt.Errorf("cannot end turn before the Swamp Man is put on an open city or road")
 	}
+	if gb.Turn.Phase == PhaseStep {
+		return nil, nil, fmt.Errorf("cannot end turn before a choice is made (see ValidMoves)")
+	}
 	if gb.Turn.Phase != PhaseMeeple && gb.Turn.Phase != PhaseScore {
 		return nil, nil, fmt.Errorf("cannot end turn during phase: %s (place a tile first)", gb.Turn.Phase)
 	}
 	gb.ValidMeeplePlacements = nil
 	gb.ValidMeepleSpots = nil
-	scored = gb.ScoreCompletedFeatures()
-	gb.Turn.Phase = PhaseEnd
-	gb.turnStartEvents = nil
-	final = gb.AdvanceTurn()
-	scored = append(scored, gb.turnStartEvents...)
-	gb.turnStartEvents = nil
-	if gb.State == GameStatePlaying {
-		gb.AdvanceTurn() // draw -> place
-	}
+	scored, final = gb.goOn(StageScoring, 0)
 	return scored, final, nil
 }
 
@@ -1843,25 +1849,23 @@ func (gb *GameBoard) DiscardTile(playerID string, tileID string) error {
 //
 // As with EndTurn, scored holds any points an expansion gives as the next
 // player's turn begins (the fairy's), and final holds the end-of-game
-// scoring on the turn that ends the game. Both are nil when the turn
-// doesn't pass.
+// scoring on the turn that ends the game. When the turn doesn't pass, final
+// is nil and scored holds only points an expansion gives for the new tile.
 func (gb *GameBoard) DiscardUnplayableTile(playerID string, tileID string) (scored, final []ScoringEvent, err error) {
 	if err := gb.discardTile(playerID, tileID); err != nil {
 		return nil, nil, err
 	}
 	if len(gb.Players[playerID].TileRack) > 0 {
-		return nil, nil, nil
+		if gb.hasStep() {
+			gb.ValidPlacements = nil
+			scored = gb.startPlacing(0) // as for a tile just drawn
+		}
+		return scored, nil, nil
 	}
 	// Nothing left to play this turn: pass, as EndTurn would.
 	gb.ValidPlacements = nil
 	gb.LastPlacedTile = nil
-	gb.Turn.Phase = PhaseEnd
-	gb.turnStartEvents = nil
-	final = gb.AdvanceTurn()
-	scored, gb.turnStartEvents = gb.turnStartEvents, nil
-	if gb.State == GameStatePlaying {
-		gb.AdvanceTurn() // draw -> place
-	}
+	scored, final = gb.passTurn()
 	return scored, final, nil
 }
 
@@ -1993,6 +1997,7 @@ func (gb *GameBoard) GameStateResponse() *GameBoard {
 		SwampManSpots:         gb.ValidSwampManSpots(),
 		SwampManMoves:         gb.ValidSwampManMoves(),
 		PiecePlacements:       gb.ValidPiecePlacements(),
+		Moves:                 gb.ValidMoves(),
 	}
 }
 
@@ -2135,7 +2140,7 @@ func (gb *GameBoard) StartGame() error {
 
 	gb.State = GameStatePlaying
 	gb.PopulateTileRacks()
-	gb.AdvanceTurn()
+	gb.startPlacing(0)
 	return nil
 }
 

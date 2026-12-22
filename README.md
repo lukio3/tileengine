@@ -60,6 +60,10 @@ scored, final, err := b.EndTurn() // scores finished features, passes the turn o
 `EndTurn` returns the scoring for that turn and, on the last turn, the
 end-of-game scoring. `b.State` becomes `finished` and `b.Winners` is set.
 
+An expansion can hold up a turn for a player's choice; `b.Turn.Phase` is then
+`PhaseStep`, and `ValidMoves` and `DoMove` see to it. See
+[Expansions](#expansions).
+
 `PlaceTileByID` takes the tile's ID and rotation and looks its shape up in the
 catalog, and it fails unless it's that player's turn. On a server, pass the ID
 of the signed-in player, never one sent by the client. (The older
@@ -328,6 +332,10 @@ optional hooks, run in the order the game lists its expansions:
 | `FeatureScored` | for each scored feature, before its meeples go home | yes |
 | `FeaturePoints` | just before a city, road or monastery's points are given; returns the points | no |
 | `MeepleStep` | each time a turn reaches its meeple step; can add a step first | yes |
+| `Step` | at each stage of a turn; can wait for a player's choice first | yes |
+| `Moves` | to list the expansion's own moves open now | no |
+| `Do` | when a player makes one of those moves | yes |
+| `PiecePlaced`, `PieceHome` | once a meeple has gone down, or gone back to its owner | its own state |
 | `GameEnd` | once, after the final scoring and before the winners are worked out | yes |
 
 When `MeepleTiles` opens up other tiles, `GetValidMeepleSpotsForPlayer` (and
@@ -339,6 +347,29 @@ placed, as before.
 An expansion that gives a turn a step of its own before the meeple step
 calls `ReachMeepleStep` when it hands the turn back, so other expansions'
 `MeepleStep` rules run then.
+
+**Moves of an expansion's own.** `Moves` lists what else a player may do now, as
+`Move` values, and `Do` carries one out. A client needs no code for each
+expansion to stay legal: `ValidMoves` lists them all (clients get them as
+`validMoves`), each naming the player who may make it, and `DoMove` accepts
+exactly those.
+
+Some are only offered, beside placing a tile or a meeple. Others hold up the
+turn: a `Step` rule is asked at each stage of a turn (`StageStart`, before the
+tile is placed; `StagePlaced`, before the meeple step; `StageScoring` and
+`StageScored`, before and after finished features are scored), and while it
+returns true the turn is in `PhaseStep` and waits for one of the expansion's
+moves, not always from the player whose turn it is. So after any call:
+
+```go
+for b.Turn.Phase == tileengine.PhaseStep {
+	moves := b.ValidMoves() // ask moves[0].PlayerID to choose
+	more, final, err := b.DoMove(moves[choice])
+	// the turn has gone on: more is the scoring that led to
+}
+```
+
+`AutoMove` makes the first, most harmless choice for a player who is away.
 
 An expansion can also give each player pieces of their own, beside their
 ordinary meeples, by listing them in `Pieces`:

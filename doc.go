@@ -29,7 +29,8 @@
 // limit where tiles and meeples may go; MeepleTiles opens up other tiles
 // for a meeple (see GetValidMeepleSpotsForPlayer); Draw, AfterPlace, TurnStart,
 // FeatureScored and MeepleStep act during play, GameEnd acts once after it, and
-// FeaturePoints can change what a feature scores. An expansion can save state of its own
+// FeaturePoints can change what a feature scores. Moves, Do and Step give
+// players moves and choices of the expansion's own (ValidMoves, DoMove). An expansion can save state of its own
 // with the board (SaveExpansionState), and give each player pieces beside
 // their meeples that count as more than one (PieceKind, PlacePiece).
 //

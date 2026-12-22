@@ -50,6 +50,18 @@ func main() {
 	must(b.StartGame())
 
 	for b.State == tileengine.GameStatePlaying {
+		// An expansion may be waiting for someone's choice.
+		if b.Turn.Phase == tileengine.PhaseStep {
+			moves := b.ValidMoves()
+			_, _, err := b.DoMove(moves[rng.Intn(len(moves))])
+			must(err)
+			continue
+		}
+		// Or a turn went on from one to its meeple step.
+		if b.Turn.Phase == tileengine.PhaseMeeple {
+			finishTurn(b, rng)
+			continue
+		}
 		pid := b.Turn.PlayerID
 		held := b.Players[pid].TileRack[0].ID
 		options := b.GetValidPlacementsForPlayer()[held]
@@ -78,37 +90,51 @@ func main() {
 			must(b.PlaceSwampMan(pid, spots[rng.Intn(len(spots))]))
 		}
 
-		knights, fairy, swamp := b.ValidPrincessRemovals(), b.ValidFairyMoves(), b.ValidSwampManMoves()
-		// Inns and cathedrals: a big meeple may go down instead of an
-		// ordinary one.
-		big := b.ValidPiecePlacements()[tileengine.BigMeeple]
-		switch {
-		case len(swamp) > 0 && rng.Float64() < 0.5:
-			must(b.MoveSwampMan(pid, swamp[rng.Intn(len(swamp))]))
-		case len(knights) > 0 && rng.Float64() < 0.5:
-			must(b.PrincessRemoveKnight(pid, knights[rng.Intn(len(knights))]))
-		case len(fairy) > 0 && rng.Float64() < 0.1:
-			must(b.MoveFairy(pid, fairy[rng.Intn(len(fairy))]))
-		case len(big) > 0 && rng.Float64() < 0.1:
-			s := big[rng.Intn(len(big))]
-			must(b.PlacePiece(pid, tileengine.BigMeeple, s.Coord, s.ZoneIndex))
-		default:
-			// With a magic portal, a meeple may go on any tile in play.
-			if spots := b.ValidMeepleSpots; len(spots) > 0 {
-				if rng.Float64() < 0.35 {
-					s := spots[rng.Intn(len(spots))]
-					must(b.PlaceMeeple(s.Coord, s.ZoneIndex, pid))
-				}
-			} else if zones := b.GetValidMeeplePlacementsForPlayer(); len(zones) > 0 && rng.Float64() < 0.35 {
-				must(b.PlaceMeeple(spot.Coord, zones[rng.Intn(len(zones))], pid))
-			}
+		if b.Turn.Phase == tileengine.PhaseMeeple {
+			finishTurn(b, rng)
 		}
-		_, _, err := b.EndTurn()
-		must(err)
 	}
 
 	printBoard(b)
 	printScores(b)
+}
+
+// finishTurn takes a random meeple step, or none, and ends the turn.
+func finishTurn(b *tileengine.GameBoard, rng *rand.Rand) {
+	pid := b.Turn.PlayerID
+	knights, fairy, swamp := b.ValidPrincessRemovals(), b.ValidFairyMoves(), b.ValidSwampManMoves()
+	// Inns and cathedrals: a big meeple may go down instead of an
+	// ordinary one.
+	big := b.ValidPiecePlacements()[tileengine.BigMeeple]
+	switch {
+	case len(swamp) > 0 && rng.Float64() < 0.5:
+		must(b.MoveSwampMan(pid, swamp[rng.Intn(len(swamp))]))
+	case len(knights) > 0 && rng.Float64() < 0.5:
+		must(b.PrincessRemoveKnight(pid, knights[rng.Intn(len(knights))]))
+	case len(fairy) > 0 && rng.Float64() < 0.1:
+		must(b.MoveFairy(pid, fairy[rng.Intn(len(fairy))]))
+	case len(big) > 0 && rng.Float64() < 0.1:
+		s := big[rng.Intn(len(big))]
+		must(b.PlacePiece(pid, tileengine.BigMeeple, s.Coord, s.ZoneIndex))
+	default:
+		// With a magic portal, a meeple may go on any tile in play.
+		if spots := b.ValidMeepleSpots; len(spots) > 0 {
+			if rng.Float64() < 0.35 {
+				s := spots[rng.Intn(len(spots))]
+				must(b.PlaceMeeple(s.Coord, s.ZoneIndex, pid))
+			}
+		} else if zones := b.GetValidMeeplePlacementsForPlayer(); len(zones) > 0 && rng.Float64() < 0.35 {
+			must(b.PlaceMeeple(*b.LastPlacedTile, zones[rng.Intn(len(zones))], pid))
+		}
+	}
+	// Whatever else an expansion offers instead of a meeple, or along with
+	// the one just placed.
+	for moves := b.ValidMoves(); len(moves) > 0 && rng.Float64() < 0.5; moves = b.ValidMoves() {
+		_, _, err := b.DoMove(moves[rng.Intn(len(moves))])
+		must(err)
+	}
+	_, _, err := b.EndTurn()
+	must(err)
 }
 
 // printBoard draws one character per tile: M monastery, C city, ~ river,
