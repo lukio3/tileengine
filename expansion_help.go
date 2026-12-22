@@ -1,6 +1,11 @@
 package tileengine
 
-import "slices"
+import (
+	"fmt"
+	"hash/fnv"
+	"math/rand"
+	"slices"
+)
 
 // This file holds what several expansions' rules need: finding what a tile
 // finished or carried on, and giving points of their own.
@@ -111,4 +116,49 @@ func (gb *GameBoard) orderFrom(playerID string) []string {
 		return slices.Clone(gb.Order)
 	}
 	return append(slices.Clone(gb.Order[i:]), gb.Order[:i]...)
+}
+
+// around lists the tiles in the 3x3 square round center, itself included,
+// from the bottom left.
+func (gb *GameBoard) around(center Coord) []PlacedTile {
+	var out []PlacedTile
+	for dy := -1; dy <= 1; dy++ {
+		for dx := -1; dx <= 1; dx++ {
+			if placed, ok := gb.tileMap[Coord{X: center.X + dx, Y: center.Y + dy}]; ok {
+				out = append(out, placed)
+			}
+		}
+	}
+	return out
+}
+
+// isEnclosed reports whether nothing more can be added to g: every edge of
+// it has a tile beside it.
+func (gb *GameBoard) isEnclosed(g *FeatureGroup) bool {
+	for _, z := range g.Zones {
+		for _, seg := range gb.tileMap[z.Coord].Tile.Zones[z.ZoneIndex].Edges {
+			if _, ok := gb.tileMap[z.Coord.neighbor(seg.BaseDirection())]; !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// chance is a random source for an expansion's draws during play. It is
+// worked out from the draw pile, the board and what, so the same
+// game always draws the same, after a save and reload too. Players can't see
+// the pile, so they can't work the draw out beforehand while it lasts.
+func (gb *GameBoard) chance(what string) *rand.Rand {
+	h := fnv.New64a()
+	fmt.Fprintf(h, "%s|%d|%d|", what, len(gb.Tiles), len(gb.Meeples))
+	for _, key := range gb.DrawPile {
+		h.Write([]byte(key))
+		h.Write([]byte{0})
+	}
+	if n := len(gb.Tiles); n > 0 {
+		last := gb.Tiles[n-1]
+		fmt.Fprintf(h, "|%s|%d,%d|%d", last.Tile.ID, last.Coord.X, last.Coord.Y, last.Tile.Rotation)
+	}
+	return rand.New(rand.NewSource(int64(h.Sum64())))
 }

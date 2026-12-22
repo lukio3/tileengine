@@ -349,6 +349,7 @@ optional hooks, run in the order the game lists its expansions:
 | `TurnStart` | as play passes to the next player | yes |
 | `FeatureScored` | for each scored feature, before its meeples go home | yes |
 | `FeaturePoints` | just before a city, road or monastery's points are given; returns the points | no |
+| `TieBreak` | when players tie for the most meeples in a scored feature; returns who still scores | no |
 | `MeepleStep` | each time a turn reaches its meeple step; can add a step first | yes |
 | `Step` | at each stage of a turn; can wait for a player's choice first | yes |
 | `Moves` | to list the expansion's own moves open now | no |
@@ -400,8 +401,11 @@ Pieces: []tileengine.PieceKind{{ID: "big", PerPlayer: 1, Weight: 2}},
 `Weight` is how many ordinary meeples one counts as when players share a
 feature; the points stay the same. In every other way such a piece is a meeple:
 it follows the same rules, `CanPlaceMeeple` is asked about it too, and it stands
-on the board as a `Meeple` with the kind's ID as its `Type`. What differs is how
-it is held and placed:
+on the board as a `Meeple` with the kind's ID as its `Type`. A kind can have rules
+of its own, though: `Features` limits where it goes, `Joins` lets it into a
+feature that is taken, `Check` has the last word on a spot, and `Strength` works
+its weight out as the game goes. What differs for them all is how they are held
+and placed:
 
 - Each player's pieces in hand are in `Player.Supply`, by kind, and go back
   there when they come home. `Player.Meeples` counts ordinary meeples only.
@@ -414,6 +418,9 @@ it is held and placed:
 
 A `FeaturePoints` rule that adds points should leave a 0 at 0, so a feature that
 another expansion has made worthless stays worthless whichever is listed first.
+
+Symbols on its tiles that its rules go by belong in `Marks`, by tile ID, with a
+position for each; `TileMarks` gives a front end what to draw on a tile.
 
 Points that `TurnStart` gives come back at the end of `EndTurn`'s scored
 list; `FeatureScored`'s follow the feature they belong to, and `GameEnd`'s come

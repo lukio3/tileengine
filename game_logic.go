@@ -916,6 +916,23 @@ func (gb *GameBoard) majorityOwners(meepleCounts map[string]int) []string {
 	return append(owners, rest...)
 }
 
+// breakTie asks every expansion's TieBreak rule when players tie for the
+// most in group, each given those the last one left.
+func (gb *GameBoard) breakTie(group *FeatureGroup, owners []string) []string {
+	for _, r := range gb.actingRules() {
+		if len(owners) < 2 {
+			break
+		}
+		if r.TieBreak == nil {
+			continue
+		}
+		if left := r.TieBreak(gb, group, slices.Clone(owners)); len(left) > 0 {
+			owners = left
+		}
+	}
+	return owners
+}
+
 // exploreFeature performs a flood fill from the starting zone to collect
 // connected zones, and the active meeples on them. The second result lists
 // the zones visited, as their zoneKey strings.
@@ -1585,9 +1602,9 @@ func (gb *GameBoard) CanPlaceMeepleAt(playerID string, coord Coord, zoneIndex in
 	return gb.CanPlacePieceAt(playerID, OrdinaryMeeple, coord, zoneIndex)
 }
 
-// canClaim is the part of CanPlaceMeepleAt that is about the spot, not
+// canClaim is the part of CanPlacePieceAt that is about the spot, not
 // about the player's turn or the pieces they have in hand.
-func (gb *GameBoard) canClaim(playerID string, coord Coord, zoneIndex int) error {
+func (gb *GameBoard) canClaim(playerID string, kind PieceKind, coord Coord, zoneIndex int) error {
 	tile, exists := gb.tileMap[coord]
 	if !exists {
 		return fmt.Errorf("no tile at given coordinate")
@@ -1610,49 +1627,43 @@ func (gb *GameBoard) canClaim(playerID string, coord Coord, zoneIndex int) error
 		extra = true
 	}
 
-	if tile.Tile.Zones[zoneIndex].Type == FeatureRiver {
-		return fmt.Errorf("meeples can't be placed on a river")
+	zone := tile.Tile.Zones[zoneIndex]
+	if zone.Type.closedToMeeples() {
+		return fmt.Errorf("meeples can't be placed on a %s", zone.Type)
 	}
-	if tile.Tile.Zones[zoneIndex].Type == FeatureFog {
-		return fmt.Errorf("meeples can't be placed on fog")
-	}
-
-	// Check if there's already a meeple on this specific tile and zone
-	for _, m := range gb.Meeples {
-		if m.Active && m.Coord == coord && m.ZoneIndex == zoneIndex {
-			return fmt.Errorf("zone already has a meeple")
-		}
+	if kind.Features != nil && !slices.Contains(kind.Features, zone.Type) {
+		return fmt.Errorf("a piece of kind '%s' can't be placed on a %s", kind.ID, zone.Type)
 	}
 
-	// Check if the connected feature network already has a meeple
-	featureMap := gb.RebuildFeatureMap()
-	targetZone := tile.Tile.Zones[zoneIndex]
-
-	// Find the feature group that contains this specific zone
-	for _, group := range featureMap {
-		if group.Type != targetZone.Type {
-			continue
-		}
-
-		// Check if this zone is part of this feature group
-		isPartOfGroup := false
-		for _, zoneCoord := range group.Zones {
-			if zoneCoord.Coord == coord && zoneCoord.ZoneIndex == zoneIndex {
-				isPartOfGroup = true
-				break
+	// The feature must have no meeple yet, unless this kind may join others.
+	group, _ := gb.exploreFeature(coord, zone, zoneIndex)
+	if !kind.Joins && len(group.Meeples) > 0 {
+		for _, m := range group.Meeples {
+			if m.Coord == coord && m.ZoneIndex == zoneIndex {
+				return fmt.Errorf("zone already has a meeple")
 			}
 		}
-
-		// If this zone is part of a feature group that already has meeples, reject placement
-		if isPartOfGroup && len(group.Meeples) > 0 {
-			return fmt.Errorf("feature already has a meeple")
-		}
-		if isPartOfGroup && extra && gb.isFeatureFinished(group) {
-			return fmt.Errorf("feature is already finished")
+		return fmt.Errorf("feature already has a meeple")
+	}
+	if extra && gb.isFeatureFinished(group) {
+		return fmt.Errorf("feature is already finished")
+	}
+	if kind.Check != nil {
+		if err := kind.Check(gb, playerID, group); err != nil {
+			return err
 		}
 	}
-
 	return gb.expansionsAllowMeeple(playerID, coord, zoneIndex)
+}
+
+// closedToMeeples reports whether no meeple may be placed on a zone of this
+// type: it isn't a feature a player can claim.
+func (f Feature) closedToMeeples() bool {
+	switch f {
+	case FeatureRiver, FeatureFog:
+		return true
+	}
+	return false
 }
 
 // AreAllTileRacksEmpty checks if all players have empty tile racks
@@ -2454,7 +2465,7 @@ func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
 		}
 
 		// Collect players with majority, in turn order
-		majorityOwners := gb.majorityOwners(meepleCounts)
+		majorityOwners := gb.breakTie(group, gb.majorityOwners(meepleCounts))
 
 		// Score it
 		points := 0
@@ -2625,7 +2636,7 @@ func (gb *GameBoard) ScoreIncompleteFeatures() []ScoringEvent {
 		}
 
 		// Majority scoring, owners in turn order
-		majorityOwners := gb.majorityOwners(meepleCounts)
+		majorityOwners := gb.breakTie(group, gb.majorityOwners(meepleCounts))
 
 		// Apply scoring to players and create scoring events, if there are
 		// points, or if an expansion took them all away: then the event says
@@ -3086,8 +3097,8 @@ func (gb *GameBoard) openMeepleZones() []int {
 
 		// Check if the connected feature network already has a meeple
 		targetZone := tile.Tile.Zones[zoneIndex]
-		if targetZone.Type == FeatureRiver || targetZone.Type == FeatureFog {
-			continue // no meeple may stand on a river or on fog
+		if targetZone.Type.closedToMeeples() {
+			continue
 		}
 
 		// Find the feature group that contains this specific zone

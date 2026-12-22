@@ -28,6 +28,10 @@ type Expansion struct {
 	// MaxTileLookahead, if above 0, is the largest GameConfig.TileLookahead
 	// the expansion works with; NewGame refuses a game that asks for more.
 	MaxTileLookahead int
+	// Marks are the symbols drawn on its tiles that stand for its rules, such
+	// as a vineyard, by tile ID, with where to draw each. TileMarks looks
+	// them up.
+	Marks map[string][]TileMark
 	// Pieces are the kinds of piece each player gets when the expansion is
 	// on, beside their ordinary meeples, if any. Two expansions in the same
 	// game can't add the same kind.
@@ -112,6 +116,11 @@ type ExpansionRules struct {
 	// must not change the board, and may be asked about the same feature
 	// more than once.
 	FeaturePoints func(gb *GameBoard, group *FeatureGroup, final bool, points int) int
+	// TieBreak may settle a tie for the most meeples in a feature that is
+	// being scored, during play or at the end. It is given the players who
+	// tie, in turn order, and returns those who still score, in the same
+	// order; with none, all of them do. It must not change the board.
+	TieBreak func(gb *GameBoard, group *FeatureGroup, tied []string) []string
 	// MeepleStep runs each time a turn reaches its meeple step: after a
 	// tile is placed and every AfterPlace rule has run, if the turn is then
 	// in the meeple phase, and again whenever an expansion hands a turn
@@ -160,6 +169,31 @@ type ExpansionRules struct {
 	GameEnd func(gb *GameBoard) []ScoringEvent
 }
 
+// TileMark is a symbol on a tile that an expansion's rules go by. X and Y
+// are in 0-100 on the unturned tile, from the bottom left, like a zone's.
+type TileMark struct {
+	Symbol TileSymbol `json:"symbol"`
+	X      float64    `json:"x"`
+	Y      float64    `json:"y"`
+}
+
+// TileMarks lists the symbols on the tile with this ID, whichever registered
+// expansion it belongs to, so a front end can draw them. Tiles are the same
+// in every game, so it needs asking once for each.
+func TileMarks(tileID string) []TileMark {
+	for _, id := range GetAllExpansionIDs() {
+		if marks := expansionRegistry[id].Marks[tileID]; len(marks) > 0 {
+			return slices.Clone(marks)
+		}
+	}
+	return nil
+}
+
+// hasMark reports whether the tile with this ID carries symbol.
+func (e *Expansion) hasMark(tileID string, symbol TileSymbol) bool {
+	return slices.ContainsFunc(e.Marks[tileID], func(m TileMark) bool { return m.Symbol == symbol })
+}
+
 // ExpansionRef switches one expansion on in a GameConfig.
 type ExpansionRef struct {
 	ID      string `json:"id"`
@@ -191,10 +225,24 @@ func ValidateExpansion(e *Expansion) error {
 	if err := ValidateTileCatalog(e.Tiles, "expansion "+e.ID); err != nil {
 		return err
 	}
+	for id := range e.Marks {
+		if !hasTile(e.Tiles, id) {
+			return fmt.Errorf("expansion '%s' has a mark on tile '%s', which isn't one of its tiles", e.ID, id)
+		}
+	}
 	if err := validatePieceKinds(e.Pieces); err != nil {
 		return fmt.Errorf("expansion '%s': %w", e.ID, err)
 	}
 	return nil
+}
+
+func hasTile(tiles map[string]Tile, id string) bool {
+	for _, t := range tiles {
+		if t.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // RegisterExpansion adds an expansion to the registry, replacing any
@@ -774,7 +822,7 @@ func (gb *GameBoard) otherMeepleSpots() []MeepleSpot {
 	for _, c := range tiles {
 		placed := gb.tileMap[c]
 		for zi, zone := range placed.Tile.Zones {
-			if zone.Type == FeatureRiver || zone.Type == FeatureFog {
+			if zone.Type.closedToMeeples() {
 				continue
 			}
 			g := groupOf[zoneRef{c, zi}]
