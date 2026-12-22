@@ -480,3 +480,23 @@ func TestOtherMeepleStepsRunAfterSwampMan(t *testing.T) {
 		assert.Len(t, hookLines(t, b, "test-meeple-step"), tc.after, "order %v", tc.order)
 	}
 }
+
+// The player who finished his city puts him back even when the next player
+// was skipped for having no tile left: he doesn't wait for the skipped one.
+func TestSwampManWaitsForWhoeverFinishedHisCity(t *testing.T) {
+	b := ssmBoard(t)
+	b.Players["p3"] = &Player{ID: "p3", Name: "Cleo", Meeples: 7}
+	b.Order = append(b.Order, "p3")
+	putTile(b, Coord{0, 0}, testCityCap, "")
+	putTile(b, Coord{5, 5}, testRoadStraight, "")
+	setSwamp(t, b, SwampManState{In: true, At: &MeepleSpot{Coord{0, 0}, 0}})
+	b.DrawPile = nil
+	b.Players["p3"].TileRack = []Tile{testRoadStraight}
+	b.Index = 0
+	placeAs(t, b, "p1", Coord{0, 1}, testFog.ID, 0) // finishes the city; p2 has no tile
+
+	_, _, err := b.EndTurn()
+	require.NoError(t, err)
+	assert.Equal(t, "p3", b.Turn.PlayerID)
+	assert.Equal(t, "p1", swamp(t, b).WaitsFor)
+}

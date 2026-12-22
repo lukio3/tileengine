@@ -170,7 +170,7 @@ func ssmTurnStart(gb *GameBoard, playerID string) []ScoringEvent {
 		return nil
 	}
 	s.LeftFrom, s.At, s.CameFrom = s.At, nil, nil
-	s.WaitsFor = gb.previousInOrder(playerID)
+	s.WaitsFor = gb.lastToPlace(playerID)
 	if err := gb.saveSwampMan(s); err != nil {
 		return nil
 	}
@@ -223,6 +223,18 @@ func (gb *GameBoard) featureAtSpot(spot MeepleSpot) *FeatureGroup {
 	}
 	g, _ := gb.exploreFeature(spot.Coord, placed.Tile.Zones[spot.ZoneIndex], spot.ZoneIndex)
 	return g
+}
+
+// lastToPlace is the player who placed the newest tile, and so finished
+// whatever was finished last. They needn't be the player just before
+// playerID, whose turn is beginning: players with no tile left are skipped.
+func (gb *GameBoard) lastToPlace(playerID string) string {
+	if n := len(gb.Tiles); n > 0 {
+		if by := gb.Tiles[n-1].PlacedBy; gb.Players[by] != nil {
+			return by
+		}
+	}
+	return gb.previousInOrder(playerID)
 }
 
 func (gb *GameBoard) previousInOrder(playerID string) string {
