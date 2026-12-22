@@ -303,7 +303,7 @@ func (gb *GameBoard) PlaceSwampMan(playerID string, spot MeepleSpot) error {
 		return err
 	}
 	gb.Turn.Phase = PhaseMeeple
-	gb.refreshMeepleMoves()
+	gb.ReachMeepleStep()
 	return nil
 }
 

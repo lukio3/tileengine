@@ -457,3 +457,26 @@ func TestSwampManInFeatureAfterEndTurn(t *testing.T) {
 	assert.True(t, b.SwampManInFeature(road))
 	assert.Nil(t, swamp(t, b).LeftFrom)
 }
+
+// Another expansion's MeepleStep rule runs once he is placed, whichever
+// order the expansions are listed in. One listed first has already run once,
+// before his step.
+func TestOtherMeepleStepsRunAfterSwampMan(t *testing.T) {
+	for _, tc := range []struct {
+		order         []string
+		before, after int
+	}{
+		{[]string{SmellySwampManExpansionID, "test-meeple-step"}, 0, 1},
+		{[]string{"test-meeple-step", SmellySwampManExpansionID}, 1, 2},
+	} {
+		b := fogBoardWith(t, tc.order...)
+		putTile(b, Coord{0, 0}, testCityCap, "")
+		placeAs(t, b, "p1", Coord{1, 0}, testFog.ID, 0)
+		require.Equal(t, PhaseSwampMan, b.Turn.Phase)
+		assert.Len(t, hookLines(t, b, "test-meeple-step"), tc.before, "order %v", tc.order)
+
+		require.NoError(t, b.PlaceSwampMan("p1", spot(0, 0, 0)))
+		assert.Equal(t, PhaseMeeple, b.Turn.Phase, "order %v", tc.order)
+		assert.Len(t, hookLines(t, b, "test-meeple-step"), tc.after, "order %v", tc.order)
+	}
+}
