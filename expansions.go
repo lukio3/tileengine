@@ -80,8 +80,9 @@ type ExpansionRules struct {
 	// changing meeples or scores.
 	AfterPlace func(gb *GameBoard, coord Coord, tile Tile) error
 	// TurnStart runs each time play passes to the next player, as their
-	// turn begins (not for the game's first turn, and not once the game has
-	// ended). It may change the board. Scoring events it returns are listed
+	// turn begins (not for the game's first turn, not for a player skipped
+	// because they have no tile left, and not once the game has ended). It
+	// may change the board. Scoring events it returns are listed
 	// after that turn's own scoring in the scored result of EndTurn, the
 	// call that passed play, or in the scored result of
 	// DiscardUnplayableTile when that call passes it.
