@@ -2,8 +2,8 @@ package tileengine
 
 // The bridges, castles and bazaars expansion's 12 tiles. Their sides and
 // features follow a physical set, read tile by tile; the art itself is not
-// part of this package. Eight show a bazaar, which is a mark on the tile and
-// has no rule of its own: like a village, a road ends at it.
+// part of this package. Eight show a bazaar, which is a mark on the tile. Like
+// at a village, roads end at it.
 var bcTileList = []Tile{
 	{ID: "bc-bazaar-1", Zones: []FeatureZone{ // nothing but field round it
 		icZone(FeatureField, 74, 66, NorthFull, EastFull, SouthFull, WestFull),

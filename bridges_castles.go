@@ -28,6 +28,7 @@ import (
 //     their meeple step is over they score 1 point for each farmer on the
 //     board. A farmer moves onto only one barn, and is still a farmer.
 //   - A player builds one thing in a turn at most.
+//   - Bazaar: a tile with one starts an auction (see MoveOffer).
 //
 // Switch it on with GameConfig.Expansions:
 //
@@ -68,17 +69,18 @@ var bridgesCastlesExpansion = &Expansion{
 	Version: BridgesCastlesVersion,
 	Tiles:   bcTiles,
 	Marks:   bcMarks,
-	Rules: ExpansionRules{
+}
+
+func init() {
+	// Set here because the rules refer back to the expansion.
+	bridgesCastlesExpansion.Rules = ExpansionRules{
 		Adapt:         bcAdapt,
 		Spares:        bcSpares,
 		Step:          bcStep,
 		Moves:         bcMoves,
 		Do:            bcDo,
 		FeaturePoints: bcFeaturePoints,
-	},
-}
-
-func init() {
+	}
 	RegisterExpansion(bridgesCastlesExpansion)
 }
 
@@ -96,6 +98,10 @@ type BridgesCastlesState struct {
 	// NewMaiden is the meeple that became a maiden this turn, as an index in
 	// GameBoard.Meeples. She can't be taken home yet.
 	NewMaiden *int `json:"newMaiden,omitempty"`
+	// Auction is the auction under way, if there is one, and Quiet is how
+	// many turns must end before a bazaar starts another.
+	Auction *Auction `json:"auction,omitempty"`
+	Quiet   int      `json:"quiet,omitempty"`
 }
 
 // Barn is a barn on the top right corner of the tile at Coord.
@@ -113,7 +119,7 @@ func (gb *GameBoard) BridgesCastles() (BridgesCastlesState, error) {
 }
 
 func (gb *GameBoard) saveBridgesCastles(s BridgesCastlesState) error {
-	if len(s.Castles) == 0 && len(s.Barns) == 0 && !s.Chosen {
+	if len(s.Castles) == 0 && len(s.Barns) == 0 && !s.Chosen && s.Auction == nil && s.Quiet == 0 {
 		return gb.SaveExpansionState(BridgesCastlesExpansionID, nil)
 	}
 	return gb.SaveExpansionState(BridgesCastlesExpansionID, s)
@@ -307,6 +313,16 @@ func bcStep(gb *GameBoard, stage Stage) (wait bool, events []ScoringEvent) {
 			e.MeepleCoord, e.MeepleZoneIndex = farmer.Coord, farmer.ZoneIndex
 			events = append(events, e)
 		}
+	case StageScored:
+		if s.Auction != nil {
+			return true, nil
+		}
+		if s.Quiet > 0 {
+			s.Quiet--
+		} else if s.Auction = gb.startAuction(); s.Auction == nil {
+			return false, nil
+		}
+		return gb.saveBridgesCastles(s) == nil && s.Auction != nil, nil
 	}
 	return false, events
 }
@@ -331,6 +347,12 @@ func (gb *GameBoard) isFarmer(m *Meeple) bool {
 
 func bcMoves(gb *GameBoard) []Move {
 	s, err := gb.BridgesCastles()
+	if err == nil && s.Auction != nil {
+		if gb.Turn.Phase == PhaseStep && gb.Turn.Stage == StageScored {
+			return gb.auctionMoves(s.Auction)
+		}
+		return nil
+	}
 	if err != nil || gb.LastPlacedTile == nil {
 		return nil
 	}
@@ -456,6 +478,14 @@ func bcDo(gb *GameBoard, m Move) ([]ScoringEvent, error) {
 		gb.sendHome(gb.Meeples[m.Meeple])
 		gb.endMeepleStep()
 		return []ScoringEvent{e}, nil
+	}
+	if s.Auction != nil {
+		events, over := gb.auctionMove(s.Auction, m)
+		if over {
+			// This turn is about to be counted too.
+			s.Auction, s.Quiet = nil, len(gb.Order)+1
+		}
+		return events, gb.saveBridgesCastles(s)
 	}
 	s.Chosen = true
 	switch m.Kind {
