@@ -7,6 +7,7 @@
 //	go run ./examples/random -players 3 -seed 7 -expansions smelly-swamp-man
 //	go run ./examples/random -players 3 -seed 7 -expansions inns-cathedrals
 //	go run ./examples/random -players 3 -seed 7 -expansions traders-builders
+//	go run ./examples/random -players 3 -seed 7 -expansions hills-sheep
 package main
 
 import (
@@ -103,9 +104,14 @@ func main() {
 func finishTurn(b *tileengine.GameBoard, rng *rand.Rand) {
 	pid := b.Turn.PlayerID
 	knights, fairy, swamp := b.ValidPrincessRemovals(), b.ValidFairyMoves(), b.ValidSwampManMoves()
-	// Inns and cathedrals: a big meeple may go down instead of an
-	// ordinary one.
-	big := b.ValidPiecePlacements()[tileengine.BigMeeple]
+	// Another piece of an expansion's, such as a big meeple or a shepherd,
+	// may go down instead of an ordinary one.
+	pieces := b.ValidPiecePlacements()
+	var kinds []string
+	for id := range pieces {
+		kinds = append(kinds, id)
+	}
+	sort.Strings(kinds) // so the same seed plays the same game
 	switch {
 	case len(swamp) > 0 && rng.Float64() < 0.5:
 		must(b.MoveSwampMan(pid, swamp[rng.Intn(len(swamp))]))
@@ -113,9 +119,10 @@ func finishTurn(b *tileengine.GameBoard, rng *rand.Rand) {
 		must(b.PrincessRemoveKnight(pid, knights[rng.Intn(len(knights))]))
 	case len(fairy) > 0 && rng.Float64() < 0.1:
 		must(b.MoveFairy(pid, fairy[rng.Intn(len(fairy))]))
-	case len(big) > 0 && rng.Float64() < 0.1:
-		s := big[rng.Intn(len(big))]
-		must(b.PlacePiece(pid, tileengine.BigMeeple, s.Coord, s.ZoneIndex))
+	case len(kinds) > 0 && rng.Float64() < 0.1:
+		kind := kinds[rng.Intn(len(kinds))]
+		s := pieces[kind][rng.Intn(len(pieces[kind]))]
+		must(b.PlacePiece(pid, kind, s.Coord, s.ZoneIndex))
 	default:
 		// With a magic portal, a meeple may go on any tile in play.
 		if spots := b.ValidMeepleSpots; len(spots) > 0 {

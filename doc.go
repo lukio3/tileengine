@@ -50,6 +50,8 @@
 //   - TradersBuildersExpansion: goods for whoever finishes a city, worth
 //     points at the end to the player with the most of each kind, a builder
 //     who earns second turns and a pig that scores fields during play.
+//   - HillsSheepExpansion: a shepherd who gathers a flock in a field until a
+//     wolf comes, hills that break ties and vineyards for monasteries.
 //
 // CatalogFor returns the tiles a game is played with, the catalog plus its
 // expansions; set GameBoard.TileCatalog from it after loading a saved game,

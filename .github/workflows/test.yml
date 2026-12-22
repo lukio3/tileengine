@@ -34,5 +34,7 @@ jobs:
         run: go run ./examples/random -players 4 -seed 3 -expansions inns-cathedrals
       - name: Example plays a full game with traders and builders
         run: go run ./examples/random -players 4 -seed 3 -expansions traders-builders
+      - name: Example plays a full game with hills and sheep
+        run: go run ./examples/random -players 4 -seed 3 -expansions hills-sheep
       - name: Example plays a full game with every expansion
-        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon,smelly-swamp-man,inns-cathedrals,traders-builders
+        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon,smelly-swamp-man,inns-cathedrals,traders-builders,hills-sheep
