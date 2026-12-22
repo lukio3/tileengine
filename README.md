@@ -502,12 +502,36 @@ foundation of a tower, and 20 tower floors.
 - **Stolen tiles:** if there is no watchman anywhere, the tile is stolen instead.
   The player gets one of the 5 tower tiles kept beside the pile, or the next tile
   once they are gone. The next watchmen to score also get the stolen tile's points.
-- A watchman still on his tower at the end scores 5, and the stolen tile's points.
+- A watchman still on a tower at the end scores 5, and the stolen tile's points.
 - It works with a `TileLookahead` of 1 only, and alongside the other expansions.
 
 `Towers` returns the expansion's saved state: the towers and their floors, and the
 stolen tile. The points come as `BonusScoringEvent`s, of kind `thieves`, `ousted`
 and `watchmen`.
+
+**The siege and defense expansion** (`"siege-defense"`) is 18 tiles with siege
+symbols, 3 catapults, 2 more ordinary meeples for each player, and a fortress of 12
+tiles that stands on the board from the start.
+
+- **Defenders:** the fortress has a post for knights, one for travelers and one for
+  monks, each with a row of spaces and a space beside it with no limit. Placing a
+  meeple in a city, on a road or in a monastery lets you put an ordinary one in the
+  matching row too. With a farmer, it may go beside any row (`MoveDefend`).
+- **Counter-attack:** filling a row makes the post strike back. Before the turn's
+  scoring, each meeple there scores 3 points and goes home, and the catapult at that
+  post is gone.
+- **Siege:** as the turn of a player holding a tile with siege symbols begins, each
+  symbol brings a catapult to its post. With a question mark they choose which
+  (`MoveBesiege`). A post that has a catapult already is attacked: each meeple there
+  scores 3 points and goes home, and each player with none there takes one of their
+  knights, travelers or monks off the board (`MoveRetreat`).
+- At the end every post strikes back once more. The fortress then counts as a finished
+  city for the fields against its wall, and for nothing else.
+- A river runs under the fortress. A river expansion goes on from its far side.
+- It needs a `TileLookahead` of 1.
+
+`Siege` returns the expansion's saved state: the catapults and what the drawn tile
+still has to do. `DefenceRow` gives the length of a post's row and how many stand in it.
 
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are

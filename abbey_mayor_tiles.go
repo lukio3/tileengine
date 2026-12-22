@@ -82,10 +82,8 @@ var amTileList = []Tile{
 		icZone(FeatureField, 80, 90, NorthEast),
 		icZone(FeatureField, 28, 10, SouthWest, SouthEast),
 	}},
-	{ID: "am-12", Zones: []FeatureZone{ // three roads meet at a roundabout
-		icZone(FeatureRoad, 48, 86, NorthMid),
-		icZone(FeatureRoad, 50, 16, SouthMid),
-		icZone(FeatureRoad, 14, 50, WestMid),
+	{ID: "am-12", Zones: []FeatureZone{ // one road that goes round and out to three sides
+		icZone(FeatureRoad, 48, 86, NorthMid, SouthMid, WestMid),
 		icZone(FeatureField, 84, 50, NorthEast, EastFull, SouthEast),
 		icZone(FeatureField, 16, 82, NorthWest, WestNorth),
 		icZone(FeatureField, 18, 18, SouthWest, WestSouth),
