@@ -35,7 +35,8 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 			}
 
 			// Rule 10: A river runs through the middle of a side: it touches
-			// only Mid segments, on one side (a spring or lake) or two.
+			// only Mid segments, on one side (a spring or lake), two, or
+			// three (a fork).
 			if zone.Type == FeatureRiver {
 				if err := validateRiverZone(zone); err != nil {
 					return fmt.Errorf("catalog '%s': tile '%s' zone %d: %v", catalogName, tileID, i, err)
@@ -187,8 +188,8 @@ func validateRiverZone(zone FeatureZone) error {
 	if zone.Center {
 		return fmt.Errorf("a river can't be a centre zone")
 	}
-	if len(zone.Edges) < 1 || len(zone.Edges) > 2 {
-		return fmt.Errorf("a river must touch 1 or 2 sides, not %d", len(zone.Edges))
+	if len(zone.Edges) < 1 || len(zone.Edges) > 3 {
+		return fmt.Errorf("a river must touch 1 to 3 sides, not %d", len(zone.Edges))
 	}
 	for _, seg := range zone.Edges {
 		switch seg {
@@ -197,8 +198,10 @@ func validateRiverZone(zone FeatureZone) error {
 			return fmt.Errorf("a river must leave a side through its middle segment, not %s", seg)
 		}
 	}
-	if len(zone.Edges) == 2 && zone.Edges[0] == zone.Edges[1] {
-		return fmt.Errorf("a river can't touch %s twice", zone.Edges[0])
+	for i, seg := range zone.Edges {
+		if slices.Contains(zone.Edges[:i], seg) {
+			return fmt.Errorf("a river can't touch %s twice", seg)
+		}
 	}
 	return nil
 }

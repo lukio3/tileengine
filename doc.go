@@ -61,6 +61,8 @@
 //   - CountKingExpansion: a great city where meeples wait for the right moment,
 //     shrines that contend with monasteries, and rewards for the largest city
 //     and the longest road.
+//   - RiverTwoExpansion: a second river, which forks, to lay by itself or
+//     together with the first.
 //
 // CatalogFor returns the tiles a game is played with, the catalog plus its
 // expansions; set GameBoard.TileCatalog from it after loading a saved game,

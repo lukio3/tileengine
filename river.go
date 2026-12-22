@@ -2,6 +2,8 @@ package tileengine
 
 import (
 	"fmt"
+	"slices"
+	"sort"
 )
 
 // The river expansion: a river of 12 tiles that is laid before any other
@@ -66,33 +68,49 @@ func riverZone(t Tile) int {
 }
 
 // riverDeal puts the spring down and the other river tiles on top of the
-// pile, keeping the order the shuffle gave them, with the lake last.
+// pile, keeping the order the shuffle gave them, with the lake last. A river
+// that forks (see RiverTwoExpansion) forks at once, and has a lake for each
+// arm: one last, and one somewhere among the rest. With both rivers in the
+// game they are laid as one, so the second spring and the third lake stay in
+// the box. It leaves a river that is dealt already as it is.
 func riverDeal(gb *GameBoard) error {
-	var middle, lake, rest []string
+	forks := slices.Contains(gb.DrawPile, riverForkID)
+	var springs, first, middle, last, rest []string
 	for _, id := range gb.DrawPile {
 		switch {
-		case id == riverSpringID:
-			// placed below
-		case id == riverLakeID:
-			lake = append(lake, id)
+		case id == riverSpringID || id == riverTwoSpringID:
+			springs = append(springs, id)
+		case id == riverForkID:
+			first = append(first, id)
+		case id == riverLakeID && forks:
+			// a third lake
+		case id == riverLakeID || id == riverTwoLakeID:
+			last = append(last, id)
 		case riverTileKey(id):
 			middle = append(middle, id)
 		default:
 			rest = append(rest, id)
 		}
 	}
-	if err := gb.PlaceStartTile(Coord{0, 0}, riverSpringID, 0); err != nil {
-		return fmt.Errorf("river: can't place the spring: %v", err)
+	if len(springs) > 0 {
+		sort.Strings(springs) // so it is always the same one
+		rotation := 0
+		if springs[0] == riverTwoSpringID {
+			rotation = 270 // it is drawn flowing south
+		}
+		if err := gb.PlaceStartTile(Coord{0, 0}, springs[0], rotation); err != nil {
+			return fmt.Errorf("river: can't place the spring: %v", err)
+		}
 	}
-	pile := make([]string, 0, len(middle)+len(lake)+len(rest))
-	pile = append(pile, middle...)
-	pile = append(pile, lake...)
-	gb.DrawPile = append(pile, rest...)
+	gb.DrawPile = slices.Concat(first, middle, last, rest)
 	return nil
 }
 
 func riverTileKey(id string) bool {
-	_, ok := riverTiles[id]
+	if _, ok := riverTiles[id]; ok {
+		return true
+	}
+	_, ok := riverTwoTiles[id]
 	return ok
 }
 
@@ -117,24 +135,39 @@ func riverWaiting(gb *GameBoard) bool {
 type riverEnd struct {
 	at      Coord     // the empty square the river flows into
 	heading Direction // the way the river flows into it
+	bend    turn      // the way its last bend turned, straight if it has none yet
 }
 
-// openRiverEnds lists the river's open ends, in tile placement order. The
-// single river has one until the lake closes it; a list leaves room for a
-// river that forks.
+// openRiverEnds lists the river's open ends, following it from its spring,
+// the first river tile placed. A river that forks can have two until its
+// lakes close it.
 func openRiverEnds(gb *GameBoard) []riverEnd {
 	var ends []riverEnd
-	for _, placed := range gb.Tiles {
-		zi := riverZone(placed.Tile)
-		if zi < 0 {
-			continue
+	steps := 0
+	var follow func(end riverEnd)
+	follow = func(end riverEnd) {
+		placed, taken := gb.tileMap[end.at]
+		if !taken {
+			ends = append(ends, end)
+			return
 		}
-		for _, seg := range placed.Tile.Zones[zi].Edges {
-			d := seg.BaseDirection()
-			next := placed.Coord.neighbor(d)
-			if _, taken := gb.tileMap[next]; !taken {
-				ends = append(ends, riverEnd{at: next, heading: d})
+		zi := riverZone(placed.Tile)
+		if steps++; zi < 0 || steps > 2*len(gb.Tiles) {
+			return
+		}
+		for _, out := range riverExits(placed.Tile.Zones[zi], oppositeSide(end.heading)) {
+			next := riverEnd{at: end.at.neighbor(out), heading: out, bend: end.bend}
+			if t := turnOf(end.heading, out); t != straight {
+				next.bend = t
 			}
+			follow(next)
+		}
+	}
+	for _, placed := range gb.Tiles {
+		if zi := riverZone(placed.Tile); zi >= 0 && len(placed.Tile.Zones[zi].Edges) == 1 {
+			d := placed.Tile.Zones[zi].Edges[0].BaseDirection()
+			follow(riverEnd{at: placed.Coord.neighbor(d), heading: d})
+			break
 		}
 	}
 	return ends
@@ -183,51 +216,16 @@ func turnOf(in, out Direction) turn {
 	return straight
 }
 
-// riverExit is the side a river zone leaves by when it is entered from
-// side `from`, and whether it has one (a lake has none).
-func riverExit(zone FeatureZone, from Direction) (Direction, bool) {
+// riverExits are the sides a river zone leaves by when it is entered from
+// side `from`: none for a lake, and two for a fork.
+func riverExits(zone FeatureZone, from Direction) []Direction {
+	var out []Direction
 	for _, seg := range zone.Edges {
 		if d := seg.BaseDirection(); d != from {
-			return d, true
+			out = append(out, d)
 		}
 	}
-	return "", false
-}
-
-// lastRiverBend follows the river from its source, the first river tile
-// placed, and returns the way its most recent bend turned (straight if it
-// has none yet).
-func lastRiverBend(gb *GameBoard) turn {
-	last := straight
-	var at Coord
-	var heading Direction
-	found := false
-	for _, placed := range gb.Tiles {
-		if zi := riverZone(placed.Tile); zi >= 0 && len(placed.Tile.Zones[zi].Edges) == 1 {
-			at, heading, found = placed.Coord, placed.Tile.Zones[zi].Edges[0].BaseDirection(), true
-			break
-		}
-	}
-	for steps := 0; found && steps <= len(gb.Tiles); steps++ {
-		at = at.neighbor(heading)
-		placed, ok := gb.tileMap[at]
-		if !ok {
-			break
-		}
-		zi := riverZone(placed.Tile)
-		if zi < 0 {
-			break
-		}
-		out, ok := riverExit(placed.Tile.Zones[zi], oppositeSide(heading))
-		if !ok {
-			break // the lake
-		}
-		if t := turnOf(heading, out); t != straight {
-			last = t
-		}
-		heading = out
-	}
-	return last
+	return out
 }
 
 // riverCanPlace is the river's placement rule. It reads the board only.
@@ -239,28 +237,25 @@ func riverCanPlace(gb *GameBoard, coord Coord, tile Tile) error {
 		}
 		return nil
 	}
-	for _, end := range openRiverEnds(gb) {
+	ends := openRiverEnds(gb)
+	for _, end := range ends {
 		if end.at != coord {
 			continue
 		}
 		from := oppositeSide(end.heading)
 		zone := tile.Zones[zi]
-		enters := false
-		for _, seg := range zone.Edges {
-			if seg.BaseDirection() == from {
-				enters = true
-			}
-		}
-		if !enters {
+		if !slices.Contains(zone.Edges, midOf(from)) {
 			continue
 		}
-		out, ok := riverExit(zone, from)
-		if !ok {
-			return nil // the lake closes the river
-		}
-		t := turnOf(end.heading, out)
-		if t != straight && t == lastRiverBend(gb) {
-			return fmt.Errorf("the river can't bend %s twice in a row", t)
+		exits := riverExits(zone, from)
+		for _, out := range exits {
+			// Two arms may not run into each other.
+			if slices.ContainsFunc(ends, func(other riverEnd) bool { return other.at != coord && other.at == coord.neighbor(out) }) {
+				return fmt.Errorf("the river can't run into its other arm")
+			}
+			if t := turnOf(end.heading, out); len(exits) == 1 && t != straight && t == end.bend {
+				return fmt.Errorf("the river can't bend %s twice in a row", t)
+			}
 		}
 		return nil
 	}

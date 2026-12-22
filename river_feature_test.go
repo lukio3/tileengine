@@ -67,16 +67,14 @@ func TestValidateRiverZones(t *testing.T) {
 			{Type: FeatureRiver, Edges: []EdgeSegment{WestFull}, X: 50, Y: 50},
 			field(NorthFull, EastFull, SouthFull),
 		}}, "middle segment, not WestFull"},
-		"three sides": {Tile{ID: "x", Zones: []FeatureZone{
-			{Type: FeatureRiver, Edges: []EdgeSegment{WestMid, EastMid, SouthMid}, X: 50, Y: 50},
-			field(NorthFull, WestNorth, EastNorth),
-			field(WestSouth, SouthWest),
-			field(EastSouth, SouthEast),
-		}}, "1 or 2 sides, not 3"},
+		"four sides": {Tile{ID: "x", Zones: []FeatureZone{
+			{Type: FeatureRiver, Edges: []EdgeSegment{NorthMid, EastMid, SouthMid, WestMid}, X: 50, Y: 50},
+			field(NorthWest, NorthEast, EastNorth, EastSouth, SouthEast, SouthWest, WestSouth, WestNorth),
+		}}, "1 to 3 sides, not 4"},
 		"no sides": {Tile{ID: "x", Zones: []FeatureZone{
 			{Type: FeatureRiver, X: 50, Y: 50},
 			field(NorthFull, EastFull, SouthFull, WestFull),
-		}}, "1 or 2 sides, not 0"},
+		}}, "1 to 3 sides, not 0"},
 		"centre": {Tile{ID: "x", Zones: []FeatureZone{
 			{Type: FeatureRiver, Edges: []EdgeSegment{EastMid}, Center: true, X: 50, Y: 50},
 			field(NorthFull, WestFull, SouthFull, EastNorth, EastSouth),

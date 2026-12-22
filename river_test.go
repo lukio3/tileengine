@@ -213,7 +213,7 @@ func TestRiverPlacementRules(t *testing.T) {
 	// a left bend is fine: the straight doesn't reset the rule.
 	putTile(b, Coord{1, 0}, rightE, "p0")
 	putTile(b, Coord{1, -1}, turnedRiverTile(t, "river-02", South, South), "p1")
-	assert.Equal(t, turnRight, lastRiverBend(b))
+	assert.Equal(t, turnRight, openRiverEnds(b)[0].bend)
 	assert.ErrorContains(t, can(Coord{1, -2}, turnedRiverTile(t, "river-04", South, West)), "can't bend right twice")
 	assert.ErrorContains(t, can(Coord{1, -2}, turnedRiverTile(t, "river-09", South, West)), "can't bend right twice")
 	assert.NoError(t, can(Coord{1, -2}, turnedRiverTile(t, "river-04", South, East)))
@@ -222,7 +222,7 @@ func TestRiverPlacementRules(t *testing.T) {
 
 	// After a left bend, the next bend must turn right.
 	putTile(b, Coord{1, -2}, turnedRiverTile(t, "river-06", South, East), "p0")
-	assert.Equal(t, turnLeft, lastRiverBend(b))
+	assert.Equal(t, turnLeft, openRiverEnds(b)[0].bend)
 	assert.ErrorContains(t, can(Coord{2, -2}, turnedRiverTile(t, "river-04", East, North)), "can't bend left twice")
 	assert.NoError(t, can(Coord{2, -2}, turnedRiverTile(t, "river-04", East, South)))
 
@@ -371,10 +371,11 @@ func checkFinishedRiver(t *testing.T, b *GameBoard) {
 			break
 		}
 		walked++
-		out, ok := riverExit(placed.Tile.Zones[riverZone(placed.Tile)], oppositeSide(heading))
-		if !ok {
+		exits := riverExits(placed.Tile.Zones[riverZone(placed.Tile)], oppositeSide(heading))
+		if len(exits) == 0 {
 			break
 		}
+		out := exits[0]
 		if turn := turnOf(heading, out); turn != straight {
 			require.NotEqual(t, last, turn, "the river bent %s twice in a row at %v", turn, at)
 			last = turn
