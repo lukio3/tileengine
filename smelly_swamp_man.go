@@ -20,7 +20,9 @@ import (
 //     the meeple phase if the Swamp Man is waiting for that player and an
 //     open city or road exists; PlaceSwampMan puts him there and the turn
 //     goes on to the meeple phase. With nowhere to put him, he waits, and
-//     comes in the next time that player reaches a meeple step.
+//     comes in the next time that player reaches a meeple step. EndTurn
+//     refuses until he is placed; AutoPlaceSwampMan does it for a player
+//     who is away.
 //   - In the meeple phase, MoveSwampMan moves him instead of a meeple, to
 //     any other open city or road except the one he was just moved out of.
 //   - When his city or road is completed, it scores 0 and he leaves the
@@ -293,6 +295,25 @@ func (gb *GameBoard) PlaceSwampMan(playerID string, spot MeepleSpot) error {
 	gb.Turn.Phase = PhaseMeeple
 	gb.refreshMeepleMoves()
 	return nil
+}
+
+// AutoPlaceSwampMan puts the Swamp Man on the board for the current player,
+// in PhaseSwampMan, on the first of ValidSwampManSpots, and returns that
+// spot. The turn goes on to its meeple step, so EndTurn works again. It is
+// for a server passing the turn of a player who is away: the engine has no
+// clock and never calls it itself. The same board always gives the same spot.
+func (gb *GameBoard) AutoPlaceSwampMan() (MeepleSpot, error) {
+	if gb.State != GameStatePlaying {
+		return MeepleSpot{}, fmt.Errorf("game is not in progress")
+	}
+	if gb.Turn.Phase != PhaseSwampMan {
+		return MeepleSpot{}, fmt.Errorf("the Swamp Man isn't waiting to be put in during phase %s", gb.Turn.Phase)
+	}
+	spots := gb.ValidSwampManSpots()
+	if len(spots) == 0 {
+		return MeepleSpot{}, fmt.Errorf("there is no open city or road for the Swamp Man")
+	}
+	return spots[0], gb.PlaceSwampMan(gb.Turn.PlayerID, spots[0])
 }
 
 // ValidSwampManMoves lists where the current player may move the Swamp Man

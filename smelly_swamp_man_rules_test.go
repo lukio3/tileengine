@@ -389,3 +389,33 @@ func TestSwampManCantGoStraightBack(t *testing.T) {
 	require.NoError(t, b.PlaceSwampMan("p1", spot(5, 5, 0)))
 	assert.Nil(t, swamp(t, b).CameFrom)
 }
+
+// A server can pass the turn of a player who is away in the Swamp Man's step.
+func TestAutoPlaceSwampMan(t *testing.T) {
+	b := ssmBoard(t)
+	putTile(b, Coord{0, 0}, testCityCap, "")
+	putTile(b, Coord{0, -1}, testRoadStraight, "")
+	_, err := b.AutoPlaceSwampMan()
+	assert.Error(t, err, "not in his step")
+	assert.Nil(t, swamp(t, b).At)
+
+	placeAs(t, b, "p1", Coord{1, 0}, testFog.ID, 0)
+	require.Equal(t, PhaseSwampMan, b.Turn.Phase)
+	_, _, err = b.EndTurn()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Swamp Man")
+	assert.NotContains(t, err.Error(), "place a tile first")
+
+	want := b.ValidSwampManSpots()[0]
+	got, err := b.AutoPlaceSwampMan()
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	assert.Equal(t, want, *swamp(t, b).At)
+	assert.Equal(t, PhaseMeeple, b.Turn.Phase)
+	_, _, err = b.EndTurn()
+	assert.NoError(t, err, "the turn can pass now")
+
+	b.State = GameStateFinished
+	_, err = b.AutoPlaceSwampMan()
+	assert.Error(t, err)
+}
