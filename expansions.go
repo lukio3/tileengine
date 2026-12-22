@@ -36,6 +36,9 @@ type Expansion struct {
 	// on, beside their ordinary meeples, if any. Two expansions in the same
 	// game can't add the same kind.
 	Pieces []PieceKind
+	// ExtraMeeples is how many more ordinary meeples each player starts with
+	// when the expansion is on.
+	ExtraMeeples int
 	// Rules are the expansion's own rules, if any.
 	Rules ExpansionRules
 }
@@ -162,6 +165,11 @@ type ExpansionRules struct {
 	// for whatever reason. They may change the expansion's own state.
 	PiecePlaced func(gb *GameBoard, m *Meeple)
 	PieceHome   func(gb *GameBoard, m *Meeple)
+	// BeforeFinal runs once, when the game ends, before unfinished features
+	// and fields are scored. It may change the board, and add to players'
+	// TotalScore, which holds what they scored during play by then. Scoring
+	// events it returns go first in the final scoring.
+	BeforeFinal func(gb *GameBoard) []ScoringEvent
 	// GameEnd runs once, when the game ends, after every unfinished feature
 	// and field is scored and before the winners are worked out. It may add
 	// to players' TotalScore, for points that belong to no feature on the
@@ -622,6 +630,17 @@ func (gb *GameBoard) featureScored(group *FeatureGroup, final bool) []ScoringEve
 	for _, r := range gb.actingRules() {
 		if r.FeatureScored != nil {
 			events = append(events, r.FeatureScored(gb, group, final)...)
+		}
+	}
+	return events
+}
+
+// beforeFinal runs every expansion's BeforeFinal rule.
+func (gb *GameBoard) beforeFinal() []ScoringEvent {
+	var events []ScoringEvent
+	for _, r := range gb.actingRules() {
+		if r.BeforeFinal != nil {
+			events = append(events, r.BeforeFinal(gb)...)
 		}
 	}
 	return events

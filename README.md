@@ -361,6 +361,31 @@ where geese graze and 8 with a vineyard, and a shepherd for each player.
 `HillsSheep` returns the expansion's saved state: the flocks, and the last token
 drawn. The points come as `BonusScoringEvent`s, of kind `sheep` and `geese`.
 
+**The big top expansion** (`"big-top"`) is 20 tiles, 12 with a circus and 8 with
+a site for acrobats. Each player also gets a ringmistress and two more ordinary
+meeples.
+
+- **Shows:** the first circus placed brings the big top to it. Each later one
+  first scores a show for the old one, once the turn's own features have scored:
+  every player scores the show's points for each piece of theirs that counts as a
+  meeple in the 3×3 square round the big top. Then the big top moves to the new
+  circus. A show is worth 1 to 7 points; nobody knows how many until it scores. No
+  piece goes home. The last show scores when the game ends, before anything else.
+- **Acrobats:** `Move`s of kind `MoveAcrobat` put a meeple on a site on the tile
+  just placed or any tile round it, instead of placing a meeple. Three fill it.
+  Then anyone with an acrobat there may score it, again instead of a meeple, with
+  `MovePyramid`: 5 points an acrobat, and they all go home. Acrobats still up
+  score 5 each at the end.
+- **Ringmistress:** `Ringmistress` in each player's `Supply` is placed like a
+  meeple and shares features like one. When her feature scores she also earns 2
+  points for each circus and acrobat site in the 3×3 square round her, even if her
+  owner lost the feature.
+- No meeple goes on a circus.
+
+`BigTop` returns the expansion's saved state: where the big top is, and the shows
+so far. The points come as `BonusScoringEvent`s, of kind `show`, `acrobats` and
+`ringmistress`.
+
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are
 optional hooks, run in the order the game lists its expansions:
@@ -383,6 +408,7 @@ optional hooks, run in the order the game lists its expansions:
 | `Do` | when a player makes one of those moves | yes |
 | `ExtraTurn` | after a turn's scoring; can give the same player a second turn | its own state |
 | `PiecePlaced`, `PieceHome` | once a meeple has gone down, or gone back to its owner | its own state |
+| `BeforeFinal` | once, as the game ends, before the final scoring | yes |
 | `GameEnd` | once, after the final scoring and before the winners are worked out | yes |
 
 When `MeepleTiles` opens up other tiles, `GetValidMeepleSpotsForPlayer` (and
@@ -442,6 +468,8 @@ and placed:
 - `validMeeplePlacements` and `validMeepleSpots` still list ordinary meeples'
   spots only. A player with none of those left may have a piece to place, so
   don't skip the meeple step on those lists alone.
+
+`ExtraMeeples` gives each player more ordinary meeples to start with.
 
 A `FeaturePoints` rule that adds points should leave a 0 at 0, so a feature that
 another expansion has made worthless stays worthless whichever is listed first.

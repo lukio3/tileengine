@@ -288,7 +288,7 @@ func TestReplayStepNamesThePiece(t *testing.T) {
 // add up to what they started with, kind by kind.
 func checkPieces(t *testing.T, b *GameBoard) {
 	t.Helper()
-	want := map[string]int{OrdinaryMeeple: b.Config.MeeplesPerPlayer}
+	want := map[string]int{OrdinaryMeeple: b.Config.MeeplesPerPlayer + b.extraMeeples()}
 	for _, k := range b.pieceKinds() {
 		want[k.ID] = k.PerPlayer
 	}

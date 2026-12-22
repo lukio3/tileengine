@@ -8,6 +8,7 @@
 //	go run ./examples/random -players 3 -seed 7 -expansions inns-cathedrals
 //	go run ./examples/random -players 3 -seed 7 -expansions traders-builders
 //	go run ./examples/random -players 3 -seed 7 -expansions hills-sheep
+//	go run ./examples/random -players 3 -seed 7 -expansions big-top
 package main
 
 import (
