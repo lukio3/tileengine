@@ -469,6 +469,16 @@ they last, one thing in a turn at most.
 `CountKing` returns the expansion's saved state: who holds the king and the
 robber, and where the count is. `CountIsIn` gives the tile he stands on.
 
+**The second river** (`"river-two"`) is 12 more river tiles, laid by the same rules
+as the river expansion, but it forks.
+
+- The spring lies at (0,0) and the fork is the first tile drawn. The other tiles
+  go on at either arm, one lake among them and one last. Each arm keeps the rule on
+  bends by itself, and may not run into the other.
+- Play it by itself or together with the river. The two then make one long river,
+  with one spring and two lakes.
+- It works with a `TileLookahead` of 1 only.
+
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are
 optional hooks, run in the order the game lists its expansions:
