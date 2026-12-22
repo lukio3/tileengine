@@ -34,7 +34,11 @@ const (
 	// expansion's own moves put a meeple on one (see BigTopExpansion).
 	FeatureAcrobats = "acrobats"
 	FeatureCircus   = "circus"
-	MaxPlayers      = 5
+	// FeatureGreatCity is the inside of the great city of the count, king and
+	// robber expansion, which stands on the board from the start. It is no
+	// city to any rule, and only the expansion's own moves put a meeple there.
+	FeatureGreatCity = "greatcity"
+	MaxPlayers       = 5
 )
 
 type GameConfig struct {
@@ -1681,7 +1685,7 @@ func (gb *GameBoard) canClaim(playerID string, kind PieceKind, coord Coord, zone
 // type: it isn't a feature a player can claim.
 func (f Feature) closedToMeeples() bool {
 	switch f {
-	case FeatureRiver, FeatureFog, FeatureTownHall, FeatureAcrobats, FeatureCircus:
+	case FeatureRiver, FeatureFog, FeatureTownHall, FeatureAcrobats, FeatureCircus, FeatureGreatCity:
 		return true
 	}
 	return false

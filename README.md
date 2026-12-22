@@ -443,6 +443,32 @@ they last, one thing in a turn at most.
 `BridgesLeft` counts the bridges still to be built. The points come as
 `BonusScoringEvent`s, of kind `maiden` and `barn`.
 
+**The count, king and robber expansion** (`"count-king-robber"`) is 10 land tiles,
+5 of them with a shrine, and a great city of 12 tiles that stands to the left of
+(0,0) from the start.
+
+- **King and robber:** whoever's tile finishes a city on more tiles than any
+  before gets the king, whoever's city it is, and the same for a road and the
+  robber. At the end they give their holders 1 point for each finished city, or
+  road, on the board.
+- **Shrines:** a shrine is a monastery zone with `BonusShrine`, and plays the
+  same. When a shrine and a monastery with a meeple each lie in each other's 3×3
+  square, the first to be finished scores, and the other's meeple goes home with
+  nothing. Neither may ever have two rivals.
+- **Going into the great city:** a player whose turn scores a feature for somebody
+  else, and none for themselves, may put a meeple in one of its four quarters
+  (`MoveQuarter`) and then move the count to any of them (`MoveCount`).
+- **Coming out:** when a city, road or monastery is finished, players may first
+  move meeples onto it from its quarter, the castle, smithy or cathedral
+  (`MoveJoin`), unless the count is there. Those in the market go out to the fields
+  as the game ends, each to where it earns its owner most.
+- The great city is no city to any other rule: its inside is `FeatureGreatCity`,
+  and the dragon and the fairy can't enter. A river starts beside it.
+- It works with any tile lookahead and alongside the other expansions.
+
+`CountKing` returns the expansion's saved state: who holds the king and the
+robber, and where the count is. `CountIsIn` gives the tile he stands on.
+
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are
 optional hooks, run in the order the game lists its expansions:

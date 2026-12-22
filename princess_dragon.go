@@ -267,7 +267,7 @@ func (gb *GameBoard) dragonMoves(s PrincessDragonState) []Direction {
 
 // dragonCanEnter reports whether the dragon may step onto c.
 func (gb *GameBoard) dragonCanEnter(s PrincessDragonState, c Coord) bool {
-	if _, ok := gb.tileMap[c]; !ok {
+	if placed, ok := gb.tileMap[c]; !ok || placed.Tile.greatCity() >= 0 {
 		return false
 	}
 	if s.Fairy != nil && *s.Fairy == c {
@@ -382,7 +382,7 @@ func (gb *GameBoard) ValidFairyMoves() []int {
 	}
 	var out []int
 	for i, m := range gb.Meeples {
-		if m.Active && m.PlayerID == gb.Turn.PlayerID {
+		if m.Active && m.PlayerID == gb.Turn.PlayerID && !gb.inGreatCity(m) {
 			out = append(out, i)
 		}
 	}
@@ -412,6 +412,9 @@ func (gb *GameBoard) MoveFairy(playerID string, meepleIndex int) error {
 	m := gb.Meeples[meepleIndex]
 	if m.PlayerID != playerID {
 		return fmt.Errorf("the fairy can only move beside one of your own meeples")
+	}
+	if gb.inGreatCity(m) {
+		return fmt.Errorf("the fairy can't go into the great city")
 	}
 	s, err := gb.PrincessDragon()
 	if err != nil {

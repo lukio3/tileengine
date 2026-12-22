@@ -58,6 +58,9 @@
 //     each with a trick of his own, and a town hall that fits anywhere.
 //   - BridgesCastlesExpansion: bridges that carry a road across a tile, castles
 //     on small cities and barns where four fields meet.
+//   - CountKingExpansion: a great city where meeples wait for the right moment,
+//     shrines that contend with monasteries, and rewards for the largest city
+//     and the longest road.
 //
 // CatalogFor returns the tiles a game is played with, the catalog plus its
 // expansions; set GameBoard.TileCatalog from it after loading a saved game,
