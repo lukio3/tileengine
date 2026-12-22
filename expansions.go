@@ -80,8 +80,9 @@ type ExpansionRules struct {
 	// changing meeples or scores.
 	AfterPlace func(gb *GameBoard, coord Coord, tile Tile) error
 	// TurnStart runs each time play passes to the next player, as their
-	// turn begins (not for the game's first turn, and not once the game has
-	// ended). It may change the board. Scoring events it returns are listed
+	// turn begins (not for the game's first turn, not for a player skipped
+	// because they have no tile left, and not once the game has ended). It
+	// may change the board. Scoring events it returns are listed
 	// after that turn's own scoring in the scored result of EndTurn, the
 	// call that passed play, or in the scored result of
 	// DiscardUnplayableTile when that call passes it.
@@ -98,8 +99,10 @@ type ExpansionRules struct {
 	// meeples there, during play (final false) or at the end of the game
 	// (final true), with the points the core rules give; it returns the
 	// points to give instead. Several expansions' rules run in turn, each
-	// given the last one's answer. It must not change the board, and may be
-	// asked about the same feature more than once.
+	// given the last one's answer. A feature whose points it cuts to 0 still
+	// gets its scoring event, with 0 points, during play and at the end. It
+	// must not change the board, and may be asked about the same feature
+	// more than once.
 	FeaturePoints func(gb *GameBoard, group *FeatureGroup, final bool, points int) int
 	// MeepleStep runs each time a turn reaches its meeple step: after a
 	// tile is placed and every AfterPlace rule has run, if the turn is then
