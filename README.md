@@ -31,8 +31,8 @@ go get github.com/lukio3/tileengine
 - **Turns:** turn order, tile racks with optional lookahead (see more than one
   tile ahead), draw pile, end of game.
 - **Expansions:** extra tiles and rules a game can switch on, including the
-  river expansion, the princess and dragon expansion, the Smelly Swamp Man, and
-  inns and cathedrals. See [Expansions](#expansions).
+  river expansion, the princess and dragon expansion, the Smelly Swamp Man, inns
+  and cathedrals, and traders and builders. See [Expansions](#expansions).
 
 The feature names are only names. Call them whatever your game is about, and
 draw them however you like. Moon Tiles, a game built on tileengine, calls them
@@ -128,8 +128,11 @@ straight := tileengine.Tile{
 ```
 
 A zone can also carry a `Bonus`, with a position of its own to draw it at: a
-shield on a city, which scores extra, or a marker an expansion's rules use, an
-inn on a road (`BonusInn`) or a cathedral in a city (`BonusCathedral`).
+shield on a city, which scores extra, or a marker an expansion's rules use: an
+inn on a road (`BonusInn`), or a cathedral (`BonusCathedral`) or goods
+(`BonusWine`, `BonusGrain`, `BonusCloth`) in a city. Check its `Type` before you
+draw it. A zone's `Center` flag says it sits in the middle of the tile: a field
+with it touches every city on the tile.
 
 Tiles live in a **catalog**. The built-in `starter` catalog is a complete set
 of 72 tiles of 24 types, and `StarterCatalog()` gives you a copy to change.
@@ -176,7 +179,7 @@ cfg.Expansions = []tileengine.ExpansionRef{tileengine.RiverExpansion().Ref()}
 b, err := tileengine.NewGame("ada", cfg) // error if an expansion isn't registered
 ```
 
-Four expansions come built in.
+Five expansions come built in.
 
 **The river expansion** (`"river"`) is 12 tiles that are laid before any
 other.
@@ -295,6 +298,19 @@ player.
 
 `FeatureHasInn` and `FeatureHasCathedral` say why a road or city scored what it
 did.
+
+**The traders and builders expansion** (`"traders-builders"`) is 24 tiles, 20 of
+them with goods in a city: 9 wine, 6 grain and 5 cloth.
+
+- **Goods:** whoever finishes a city takes a token for each of the goods in it,
+  as soon as their tile is down. It doesn't matter who has meeples there, or
+  what the city scores.
+- **At the end:** the player with the most tokens of a kind scores 10 points for
+  it, and so does each player who ties for the most.
+
+`TradersBuilders` returns the expansion's saved state, with the tokens each
+player holds. The points come as `BonusScoringEvent`s, of kind `goods_wine`,
+`goods_grain` and `goods_cloth`.
 
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are

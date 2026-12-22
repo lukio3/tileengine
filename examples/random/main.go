@@ -6,6 +6,7 @@
 //	go run ./examples/random -players 3 -seed 7 -expansions princess-dragon
 //	go run ./examples/random -players 3 -seed 7 -expansions smelly-swamp-man
 //	go run ./examples/random -players 3 -seed 7 -expansions inns-cathedrals
+//	go run ./examples/random -players 3 -seed 7 -expansions traders-builders
 package main
 
 import (

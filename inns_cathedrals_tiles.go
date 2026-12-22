@@ -146,12 +146,4 @@ var icTileList = []Tile{
 	}},
 }
 
-// icTiles is icTileList as a catalog.
-var icTiles = func() map[string]Tile {
-	tiles := make(map[string]Tile, len(icTileList))
-	for _, t := range icTileList {
-		t.Count = 1
-		tiles[t.ID] = t
-	}
-	return tiles
-}()
+var icTiles = tileSet(icTileList)
