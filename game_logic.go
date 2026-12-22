@@ -115,6 +115,9 @@ const (
 	BonusWine  BonusType = "wine"
 	BonusGrain BonusType = "grain"
 	BonusCloth BonusType = "cloth"
+	// BonusShrine marks a monastery zone as a shrine, which plays the same but
+	// contends with the monasteries near it (see CountKingExpansion).
+	BonusShrine BonusType = "shrine"
 	// BonusBridge marks a road that runs over a bridge, put on the tile as it
 	// was placed (see BridgesCastlesExpansion). No tile in a catalog has one.
 	BonusBridge BonusType = "bridge"
@@ -2461,8 +2464,32 @@ func (gb *GameBoard) countShields(group *FeatureGroup) int {
 	return shieldCount
 }
 
-func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
+// finishedPoints is what a finished city, road or monastery scores for each
+// player who has the most there.
+func (gb *GameBoard) finishedPoints(group *FeatureGroup) int {
 	rules := gb.scoring()
+	points := 0
+	switch group.Type {
+	case FeatureCity:
+		points = rules.CityTile*group.tiles() + rules.CityShield*gb.countShields(group)
+	case FeatureRoad:
+		points = rules.RoadTile * group.tiles()
+	case FeatureMonastery:
+		points = rules.Monastery
+	}
+	return gb.featurePoints(group, false, points)
+}
+
+// tiles is how many tiles the feature is on.
+func (g *FeatureGroup) tiles() int {
+	on := make(map[Coord]bool, len(g.Zones))
+	for _, z := range g.Zones {
+		on[z.Coord] = true
+	}
+	return len(on)
+}
+
+func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
 	// Ensure ScoredFeatures map is initialized
 	if gb.ScoredFeatures == nil {
 		gb.ScoredFeatures = make(map[string]bool)
@@ -2506,21 +2533,7 @@ func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
 		majorityOwners := gb.breakTie(group, gb.majorityOwners(meepleCounts))
 
 		// Score it
-		points := 0
-		tileCoords := map[Coord]bool{} // count unique tiles
-		for _, z := range group.Zones {
-			tileCoords[z.Coord] = true
-		}
-		switch group.Type {
-		case FeatureCity:
-			shieldCount := gb.countShields(group)
-			points = rules.CityTile*len(tileCoords) + rules.CityShield*shieldCount
-		case FeatureRoad:
-			points = rules.RoadTile * len(tileCoords)
-		case FeatureMonastery:
-			points = rules.Monastery
-		}
-		points = gb.featurePoints(group, false, points)
+		points := gb.finishedPoints(group)
 
 		// Apply scoring to players and create scoring events
 		for _, playerID := range majorityOwners {

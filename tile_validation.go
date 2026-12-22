@@ -61,8 +61,8 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 				return fmt.Errorf("catalog '%s': tile '%s' zone %d has coordinates out of range: X=%f, Y=%f (must be 0-100)", catalogName, tileID, i, zone.X, zone.Y)
 			}
 
-			// Rule 9: Only cities can have a shield, a cathedral or goods, and only
-			// roads an inn; bonuses must have valid X/Y
+			// Rule 9: Only cities can have a shield, a cathedral or goods, only
+			// roads an inn and only monasteries a shrine; bonuses must have valid X/Y
 			if zone.Bonus != nil {
 				if zone.Bonus.X < 0 || zone.Bonus.X > 100 || zone.Bonus.Y < 0 || zone.Bonus.Y > 100 {
 					return fmt.Errorf("catalog '%s': tile '%s' zone %d bonus has coordinates out of range: X=%f, Y=%f (must be 0-100)", catalogName, tileID, i, zone.Bonus.X, zone.Bonus.Y)
@@ -75,6 +75,9 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 				}
 				if zone.Bonus.isGoods() && zone.Type != FeatureCity {
 					return fmt.Errorf("catalog '%s': tile '%s' zone %d is %s but has goods, %s (only cities can have goods)", catalogName, tileID, i, zone.Type, zone.Bonus.Type)
+				}
+				if zone.Bonus.Type == BonusShrine && zone.Type != FeatureMonastery {
+					return fmt.Errorf("catalog '%s': tile '%s' zone %d is %s but has BonusShrine (only monastery zones can be shrines)", catalogName, tileID, i, zone.Type)
 				}
 				if zone.Bonus.Type == BonusInn && zone.Type != FeatureRoad {
 					return fmt.Errorf("catalog '%s': tile '%s' zone %d is %s but has BonusInn (only roads can have inns)", catalogName, tileID, i, zone.Type)
