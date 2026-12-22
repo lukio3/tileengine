@@ -28,6 +28,10 @@ type Expansion struct {
 	// MaxTileLookahead, if above 0, is the largest GameConfig.TileLookahead
 	// the expansion works with; NewGame refuses a game that asks for more.
 	MaxTileLookahead int
+	// Pieces are the kinds of piece each player gets when the expansion is
+	// on, beside their ordinary meeples, if any. Two expansions in the same
+	// game can't add the same kind.
+	Pieces []PieceKind
 	// Rules are the expansion's own rules, if any.
 	Rules ExpansionRules
 }
@@ -53,8 +57,9 @@ type ExpansionRules struct {
 	// placement itself, so the two always agree. It must not change the board.
 	CanPlace func(gb *GameBoard, coord Coord, tile Tile) error
 	// CanPlaceMeeple says whether playerID may put a meeple on zone
-	// zoneIndex of the tile at coord, once the core rules allow it. Return
-	// an error to refuse. It must not change the board.
+	// zoneIndex of the tile at coord, once the core rules allow it. It is
+	// asked about every kind of piece (see PieceKind). Return an error to
+	// refuse. It must not change the board.
 	CanPlaceMeeple func(gb *GameBoard, playerID string, coord Coord, zoneIndex int) error
 	// MeepleTiles lists tiles on the board, besides the one just placed,
 	// where the current player may put a meeple this turn. It is asked in
@@ -145,6 +150,9 @@ func ValidateExpansion(e *Expansion) error {
 	if err := ValidateTileCatalog(e.Tiles, "expansion "+e.ID); err != nil {
 		return err
 	}
+	if err := validatePieceKinds(e.Pieces); err != nil {
+		return fmt.Errorf("expansion '%s': %w", e.ID, err)
+	}
 	return nil
 }
 
@@ -202,6 +210,13 @@ func gameExpansions(cfg GameConfig) ([]*Expansion, error) {
 		}
 		if e.MaxTileLookahead > 0 && cfg.TileLookahead > e.MaxTileLookahead {
 			return nil, fmt.Errorf("expansion '%s' works with a TileLookahead of %d at most, not %d", ref.ID, e.MaxTileLookahead, cfg.TileLookahead)
+		}
+		for _, k := range e.Pieces {
+			for _, other := range out {
+				if slices.ContainsFunc(other.Pieces, func(o PieceKind) bool { return o.ID == k.ID }) {
+					return nil, fmt.Errorf("piece kind '%s' is in both expansion '%s' and expansion '%s'", k.ID, other.ID, e.ID)
+				}
+			}
 		}
 		out = append(out, e)
 	}
@@ -644,15 +659,28 @@ func (gb *GameBoard) isFeatureFinished(group *FeatureGroup) bool {
 }
 
 // GetValidMeepleSpotsForPlayer lists every spot where the current player
-// may put a meeple now: the zones GetValidMeeplePlacementsForPlayer gives
-// on the tile just placed, then those on any other tile an expansion opens
-// up this turn, in the order the tiles were placed. PlaceMeeple accepts
-// exactly these.
+// may put an ordinary meeple now: the zones
+// GetValidMeeplePlacementsForPlayer gives on the tile just placed, then those
+// on any other tile an expansion opens up this turn, in the order the tiles
+// were placed. PlaceMeeple accepts exactly these.
 func (gb *GameBoard) GetValidMeepleSpotsForPlayer() []MeepleSpot {
-	zones := gb.GetValidMeeplePlacementsForPlayer()
+	if gb.State != GameStatePlaying || gb.Turn.Phase != PhaseMeeple {
+		return nil
+	}
+	player, ok := gb.Players[gb.Turn.PlayerID]
+	if !ok || player.Meeples <= 0 {
+		return nil
+	}
+	return gb.openMeepleSpots()
+}
+
+// openMeepleSpots is GetValidMeepleSpotsForPlayer whatever pieces the
+// player has in hand. Call it in the meeple phase.
+func (gb *GameBoard) openMeepleSpots() []MeepleSpot {
 	if gb.LastPlacedTile == nil {
 		return nil
 	}
+	zones := gb.openMeepleZones()
 	spots := make([]MeepleSpot, 0, len(zones))
 	for _, z := range zones {
 		spots = append(spots, MeepleSpot{Coord: *gb.LastPlacedTile, ZoneIndex: z})
@@ -677,11 +705,7 @@ func (gb *GameBoard) extraValidMeepleSpots() []MeepleSpot {
 // up, other than the one just placed, with one feature map for them all.
 func (gb *GameBoard) otherMeepleSpots() []MeepleSpot {
 	tiles := gb.extraMeepleTiles()
-	if len(tiles) == 0 || gb.State != GameStatePlaying {
-		return nil
-	}
-	player, ok := gb.Players[gb.Turn.PlayerID]
-	if !ok || player.Meeples <= 0 {
+	if len(tiles) == 0 {
 		return nil
 	}
 	groupOf := make(map[zoneRef]*FeatureGroup)

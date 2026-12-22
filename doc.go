@@ -30,7 +30,8 @@
 // for a meeple (see GetValidMeepleSpotsForPlayer); Draw, AfterPlace, TurnStart,
 // FeatureScored and MeepleStep act during play, and FeaturePoints can change
 // what a feature scores. An expansion can save state of its own
-// with the board (SaveExpansionState). Three expansions are built in: the
+// with the board (SaveExpansionState), and give each player pieces beside
+// their meeples that count as more than one (PieceKind, PlacePiece). Three expansions are built in: the
 // river expansion (RiverExpansion), 12 river tiles laid from a spring before
 // any other tile, and the princess and dragon expansion
 // (PrincessDragonExpansion), with a dragon that eats meeples (MoveDragon), a

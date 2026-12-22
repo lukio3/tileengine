@@ -332,10 +332,7 @@ func (gb *GameBoard) MoveDragon(playerID string, dir Direction) (eaten []int, er
 
 	for i, m := range gb.Meeples {
 		if m.Active && m.Coord == to {
-			m.Active = false
-			if owner, ok := gb.Players[m.PlayerID]; ok {
-				owner.Meeples++
-			}
+			gb.sendHome(m)
 			eaten = append(eaten, i)
 		}
 	}
@@ -626,10 +623,7 @@ func (gb *GameBoard) PrincessRemoveKnight(playerID string, meepleIndex int) erro
 			return err
 		}
 	}
-	m.Active = false
-	if owner, ok := gb.Players[m.PlayerID]; ok {
-		owner.Meeples++
-	}
+	gb.sendHome(m)
 	gb.LastPlacedTile = nil
 	gb.Turn.Phase = PhaseScore
 	gb.ValidMeeplePlacements = nil
