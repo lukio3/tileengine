@@ -85,23 +85,34 @@ func (gb *GameBoard) dealPieces() {
 // counts 1, and any other counts its kind's Weight.
 func (gb *GameBoard) meepleStrength(group *FeatureGroup) map[string]int {
 	strength := map[string]int{}
-	var kinds []PieceKind
 	for _, m := range group.Meeples {
-		if !m.Active {
-			continue
+		if m.Active {
+			strength[m.PlayerID] += gb.strengthOf(m)
 		}
-		weight := 1
-		if m.Type != OrdinaryMeeple {
-			if kinds == nil {
-				kinds = gb.pieceKinds()
-			}
-			if i := slices.IndexFunc(kinds, func(k PieceKind) bool { return k.ID == m.Type }); i >= 0 {
-				weight = kinds[i].Weight
-			}
-		}
-		strength[m.PlayerID] += weight
 	}
 	return strength
+}
+
+// strengthOf is how many ordinary meeples m counts as.
+func (gb *GameBoard) strengthOf(m *Meeple) int {
+	if m.Type == OrdinaryMeeple {
+		return 1
+	}
+	if k, ok := gb.pieceKind(m.Type); ok {
+		return k.Weight
+	}
+	return 1
+}
+
+// pieceKind finds the kind with this ID among those the game's expansions
+// add.
+func (gb *GameBoard) pieceKind(id string) (PieceKind, bool) {
+	for _, k := range gb.pieceKinds() {
+		if k.ID == id {
+			return k, true
+		}
+	}
+	return PieceKind{}, false
 }
 
 // inHand is how many pieces of this kind the player has left to place.

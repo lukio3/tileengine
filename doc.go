@@ -48,7 +48,8 @@
 //     road or city score more and an unfinished one nothing, and a big
 //     meeple for each player that counts as two.
 //   - TradersBuildersExpansion: goods for whoever finishes a city, worth
-//     points at the end to the player with the most of each kind.
+//     points at the end to the player with the most of each kind, a builder
+//     who earns second turns and a pig that scores fields during play.
 //
 // CatalogFor returns the tiles a game is played with, the catalog plus its
 // expansions; set GameBoard.TileCatalog from it after loading a saved game,
