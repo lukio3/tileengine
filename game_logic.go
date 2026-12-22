@@ -210,25 +210,33 @@ var OppositeSegments = map[EdgeSegment]EdgeSegment{
 
 var edgeSegmentToDirection = map[EdgeSegment]Direction{
 	// North edges
-	NorthFull: North,
-	NorthWest: North,
-	NorthMid:  North,
-	NorthEast: North,
+	NorthFull:     North,
+	NorthWest:     North,
+	NorthMid:      North,
+	NorthEast:     North,
+	NorthHalfWest: North,
+	NorthHalfEast: North,
 	// East edges
-	EastFull:  East,
-	EastNorth: East,
-	EastMid:   East,
-	EastSouth: East,
+	EastFull:      East,
+	EastNorth:     East,
+	EastMid:       East,
+	EastSouth:     East,
+	EastHalfNorth: East,
+	EastHalfSouth: East,
 	// South edges
-	SouthFull: South,
-	SouthWest: South,
-	SouthMid:  South,
-	SouthEast: South,
+	SouthFull:     South,
+	SouthWest:     South,
+	SouthMid:      South,
+	SouthEast:     South,
+	SouthHalfWest: South,
+	SouthHalfEast: South,
 	// West edges
-	WestFull:  West,
-	WestNorth: West,
-	WestMid:   West,
-	WestSouth: West,
+	WestFull:      West,
+	WestNorth:     West,
+	WestMid:       West,
+	WestSouth:     West,
+	WestHalfNorth: West,
+	WestHalfSouth: West,
 }
 
 func (es EdgeSegment) BaseDirection() Direction {
