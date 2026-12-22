@@ -89,6 +89,22 @@ func (gb *GameBoard) featureOf(m *Meeple) *FeatureGroup {
 	return gb.featureAtSpot(MeepleSpot{Coord: m.Coord, ZoneIndex: m.ZoneIndex})
 }
 
+// greatCity is the zone of t that is inside the great city, or -1.
+func (t Tile) greatCity() int {
+	for i, z := range t.Zones {
+		if z.Type == FeatureGreatCity {
+			return i
+		}
+	}
+	return -1
+}
+
+// inGreatCity reports whether m waits in the great city, out of reach of
+// everything on the board.
+func (gb *GameBoard) inGreatCity(m *Meeple) bool {
+	return gb.tileMap[m.Coord].Tile.greatCity() == m.ZoneIndex
+}
+
 // isOn reports whether g has a zone on the tile at coord. It is false for a
 // nil g.
 func (gb *GameBoard) isOn(g *FeatureGroup, coord Coord) bool {

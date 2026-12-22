@@ -170,7 +170,7 @@ func (gb *GameBoard) scoreShow(s *BigTopState, final bool) []ScoringEvent {
 
 	watching := map[string]int{}
 	for _, m := range gb.Meeples {
-		if dx, dy := m.Coord.X-s.At.X, m.Coord.Y-s.At.Y; m.Active && dx*dx <= 1 && dy*dy <= 1 {
+		if dx, dy := m.Coord.X-s.At.X, m.Coord.Y-s.At.Y; m.Active && dx*dx <= 1 && dy*dy <= 1 && !gb.inGreatCity(m) {
 			watching[m.PlayerID]++
 		}
 	}

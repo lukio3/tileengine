@@ -22,7 +22,7 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 		// Validate each zone
 		for i, zone := range tile.Zones {
 			// Rule 3: Zone should have a valid feature type
-			validTypes := []Feature{FeatureCity, FeatureRoad, FeatureField, FeatureMonastery, FeatureBlank, FeatureRiver, FeatureFog, FeatureTownHall, FeatureAcrobats, FeatureCircus}
+			validTypes := []Feature{FeatureCity, FeatureRoad, FeatureField, FeatureMonastery, FeatureBlank, FeatureRiver, FeatureFog, FeatureTownHall, FeatureAcrobats, FeatureCircus, FeatureGreatCity}
 			isValidType := false
 			for _, vt := range validTypes {
 				if zone.Type == vt {
