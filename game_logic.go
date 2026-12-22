@@ -91,10 +91,18 @@ type BonusType string
 
 const (
 	BonusNone   BonusType = ""
-	BonusShield BonusType = "shield"
+	BonusShield BonusType = "shield" // on a city: scores extra, by the core rules
+	// BonusInn marks a road with an inn beside it, and BonusCathedral a
+	// city with a cathedral. The core rules only carry them: what they
+	// score is up to the expansion whose tiles have them. An inn beside
+	// more than one of a tile's roads is on each of those roads' zones, at
+	// the same position.
+	BonusInn       BonusType = "inn"
+	BonusCathedral BonusType = "cathedral"
 )
 
-// ZoneBonus is a bonus (e.g. shield) on a zone, with its own position.
+// ZoneBonus is something drawn on a zone that can change what its feature
+// scores (a shield, an inn or a cathedral), with its own position.
 // When present, X and Y are in 0-100 (same convention as FeatureZone).
 type ZoneBonus struct {
 	Type BonusType `json:"type"`

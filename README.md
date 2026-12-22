@@ -127,6 +127,10 @@ straight := tileengine.Tile{
 }
 ```
 
+A zone can also carry a `Bonus`, with a position of its own to draw it at: a
+shield on a city, which scores extra, or a marker an expansion's rules use, an
+inn on a road (`BonusInn`) or a cathedral in a city (`BonusCathedral`).
+
 Tiles live in a **catalog**. The built-in `starter` catalog is a complete set
 of 72 tiles of 24 types, and `StarterCatalog()` gives you a copy to change.
 Register your own. `RegisterTileCatalog` panics if a tile doesn't cover all
@@ -313,6 +317,9 @@ it is held and placed:
 - `validMeeplePlacements` and `validMeepleSpots` still list ordinary meeples'
   spots only. A player with none of those left may have a piece to place, so
   don't skip the meeple step on those lists alone.
+
+A `FeaturePoints` rule that adds points should leave a 0 at 0, so a feature that
+another expansion has made worthless stays worthless whichever is listed first.
 
 Points that `TurnStart` gives come back at the end of `EndTurn`'s scored
 list; `FeatureScored`'s follow the feature they belong to.
