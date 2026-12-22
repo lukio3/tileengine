@@ -2143,6 +2143,7 @@ func (gb *GameBoard) EndGame() []ScoringEvent {
 
 	// Calculate end-game scoring (adds to TotalScore)
 	scoringEvents := gb.ScoreIncompleteFeatures()
+	scoringEvents = append(scoringEvents, gb.gameEnd()...)
 	gb.State = GameStateFinished
 	gb.Winners = gb.GetWinners() // Populate the Winners field
 	return scoringEvents

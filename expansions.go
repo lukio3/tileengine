@@ -41,8 +41,8 @@ type Expansion struct {
 // order GameConfig.Expansions lists them, and the first error wins.
 //
 // Deal, CanPlace, CanPlaceMeeple and MeepleTiles only check or set up; Draw, AfterPlace,
-// TurnStart and FeatureScored act during play and may change the board, as
-// each one's comment says. A game with no expansions runs none of them.
+// TurnStart, FeatureScored and GameEnd act during play and may change the
+// board, as each one's comment says. A game with no expansions runs none of them.
 type ExpansionRules struct {
 	// Deal runs once, in StartGame, after the turn order is drawn and
 	// before any tile is dealt to a rack. It may rearrange gb.DrawPile and
@@ -119,6 +119,11 @@ type ExpansionRules struct {
 	// board, including the turn's phase, to give the turn another step
 	// first. The meeple legal-move lists are worked out after it runs.
 	MeepleStep func(gb *GameBoard)
+	// GameEnd runs once, when the game ends, after every unfinished feature
+	// and field is scored and before the winners are worked out. It may add
+	// to players' TotalScore, for points that belong to no feature on the
+	// board. Scoring events it returns go last in the final scoring.
+	GameEnd func(gb *GameBoard) []ScoringEvent
 }
 
 // ExpansionRef switches one expansion on in a GameConfig.
@@ -532,6 +537,17 @@ func (gb *GameBoard) featureScored(group *FeatureGroup, final bool) []ScoringEve
 	for _, r := range gb.actingRules() {
 		if r.FeatureScored != nil {
 			events = append(events, r.FeatureScored(gb, group, final)...)
+		}
+	}
+	return events
+}
+
+// gameEnd runs every expansion's GameEnd rule.
+func (gb *GameBoard) gameEnd() []ScoringEvent {
+	var events []ScoringEvent
+	for _, r := range gb.actingRules() {
+		if r.GameEnd != nil {
+			events = append(events, r.GameEnd(gb)...)
 		}
 	}
 	return events

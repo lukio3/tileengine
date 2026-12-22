@@ -28,8 +28,8 @@
 // (ExpansionRules): Deal sets up the board; CanPlace and CanPlaceMeeple
 // limit where tiles and meeples may go; MeepleTiles opens up other tiles
 // for a meeple (see GetValidMeepleSpotsForPlayer); Draw, AfterPlace, TurnStart,
-// FeatureScored and MeepleStep act during play, and FeaturePoints can change
-// what a feature scores. An expansion can save state of its own
+// FeatureScored and MeepleStep act during play, GameEnd acts once after it, and
+// FeaturePoints can change what a feature scores. An expansion can save state of its own
 // with the board (SaveExpansionState), and give each player pieces beside
 // their meeples that count as more than one (PieceKind, PlacePiece). Four expansions are built in: the
 // river expansion (RiverExpansion), 12 river tiles laid from a spring before
