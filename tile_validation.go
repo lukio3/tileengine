@@ -67,7 +67,7 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 				if zone.Bonus.X < 0 || zone.Bonus.X > 100 || zone.Bonus.Y < 0 || zone.Bonus.Y > 100 {
 					return fmt.Errorf("catalog '%s': tile '%s' zone %d bonus has coordinates out of range: X=%f, Y=%f (must be 0-100)", catalogName, tileID, i, zone.Bonus.X, zone.Bonus.Y)
 				}
-				if zone.Bonus.Type == BonusShield && zone.Type != FeatureCity {
+				if (zone.Bonus.Type == BonusShield || zone.Bonus.Type == BonusTwoShields) && zone.Type != FeatureCity {
 					return fmt.Errorf("catalog '%s': tile '%s' zone %d is %s but has BonusShield (only cities can have shields)", catalogName, tileID, i, zone.Type)
 				}
 				if zone.Bonus.Type == BonusCathedral && zone.Type != FeatureCity {
