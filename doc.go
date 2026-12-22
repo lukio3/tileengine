@@ -31,7 +31,7 @@
 // FeatureScored and MeepleStep act during play, and FeaturePoints can change
 // what a feature scores. An expansion can save state of its own
 // with the board (SaveExpansionState), and give each player pieces beside
-// their meeples that count as more than one (PieceKind, PlacePiece). Three expansions are built in: the
+// their meeples that count as more than one (PieceKind, PlacePiece). Four expansions are built in: the
 // river expansion (RiverExpansion), 12 river tiles laid from a spring before
 // any other tile, and the princess and dragon expansion
 // (PrincessDragonExpansion), with a dragon that eats meeples (MoveDragon), a
@@ -39,7 +39,9 @@
 // (PrincessRemoveKnight) and magic portals, and the Smelly Swamp Man
 // (SmellySwampManExpansion), with fog tiles that fit anywhere (FeatureFog) and
 // a figure who makes any city or road he is in score nothing (PlaceSwampMan,
-// MoveSwampMan). CatalogFor returns the tiles a game is
+// MoveSwampMan), and inns and cathedrals (InnsCathedralsExpansion), which
+// make a finished road or city score more and an unfinished one nothing, with
+// a big meeple for each player that counts as two. CatalogFor returns the tiles a game is
 // played with, the catalog plus its expansions; set GameBoard.TileCatalog
 // from it after loading a saved game, then call RebuildTileMap.
 package tileengine

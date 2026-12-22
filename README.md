@@ -31,8 +31,8 @@ go get github.com/lukio3/tileengine
 - **Turns:** turn order, tile racks with optional lookahead (see more than one
   tile ahead), draw pile, end of game.
 - **Expansions:** extra tiles and rules a game can switch on, including the
-  river expansion, the princess and dragon expansion and the Smelly Swamp Man. See
-  [Expansions](#expansions).
+  river expansion, the princess and dragon expansion, the Smelly Swamp Man, and
+  inns and cathedrals. See [Expansions](#expansions).
 
 The feature names are only names. Call them whatever your game is about, and
 draw them however you like. Moon Tiles, a game built on tileengine, calls them
@@ -176,7 +176,7 @@ cfg.Expansions = []tileengine.ExpansionRef{tileengine.RiverExpansion().Ref()}
 b, err := tileengine.NewGame("ada", cfg) // error if an expansion isn't registered
 ```
 
-Three expansions come built in.
+Four expansions come built in.
 
 **The river expansion** (`"river"`) is 12 tiles that are laid before any
 other.
@@ -268,6 +268,33 @@ figure that belongs to nobody.
 who he is waiting for and where he was just moved from. `GameStateResponse`
 carries his choices open now as `validSwampManSpots` and `validSwampManMoves`
 (the board's `SwampManSpots` and `SwampManMoves`).
+
+**The inns and cathedrals expansion** (`"inns-cathedrals"`) is 18 tiles, 6 with
+an inn beside a road and 2 with a cathedral in a city, and a big meeple for each
+player.
+
+| Per tile (and per shield, in a city) | Finished | Unfinished at the end |
+|---|---|---|
+| Road | 1 | 1 |
+| Road with an inn | 2 | 0 |
+| City | 2 | 1 |
+| City with a cathedral | 3 | 0 |
+
+- **Inns and cathedrals:** these are the default points; with your own
+  `Scoring`, an inn or a cathedral adds 1 to the finished ones. A second inn on
+  the same road, or cathedral in the same city, adds nothing. Fields and
+  monasteries score as usual.
+- **Markers:** an inn is a `BonusInn` on each road zone it counts for, and a
+  cathedral a `BonusCathedral` on the city's zone, each with a position to draw
+  it at. One tile has three roads and an inn that counts for two of them.
+- **Big meeple:** each player has one, `BigMeeple` in their `Supply`. It goes
+  down instead of an ordinary meeple with `PlacePiece`, by the same rules, and
+  counts as two when players share a feature. The points are the same.
+- It works with any tile lookahead and alongside the other expansions. A road
+  or city with the Swamp Man in it still scores 0.
+
+`FeatureHasInn` and `FeatureHasCathedral` say why a road or city scored what it
+did.
 
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are

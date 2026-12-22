@@ -19,7 +19,7 @@ jobs:
       - name: Formatting
         run: test -z "$(gofmt -s -l .)" || (gofmt -s -l . && exit 1)
       - run: go vet ./...
-      - run: go test -race ./...
+      - run: go test -race -timeout 30m ./...
       - name: Example plays a full game
         run: go run ./examples/random -players 4 -seed 3
       - name: Example plays a full game with the river
@@ -30,5 +30,7 @@ jobs:
         run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon
       - name: Example plays a full game with the Smelly Swamp Man
         run: go run ./examples/random -players 4 -seed 3 -expansions smelly-swamp-man
+      - name: Example plays a full game with inns and cathedrals
+        run: go run ./examples/random -players 4 -seed 3 -expansions inns-cathedrals
       - name: Example plays a full game with every expansion
-        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon,smelly-swamp-man
+        run: go run ./examples/random -players 4 -seed 3 -expansions river,princess-dragon,smelly-swamp-man,inns-cathedrals

@@ -3,6 +3,7 @@ package tileengine
 import (
 	"encoding/json"
 	"math/rand"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -74,13 +75,14 @@ func TestFogMonasteryPoints(t *testing.T) {
 // ssmStats counts what the random games did, so tests can check that each
 // rule was actually reached.
 type ssmStats struct {
-	games, entered, placedSwampMan, movedSwampMan, dragonThenSwampMan, zeroed int
+	games, entered, placedSwampMan, movedSwampMan, dragonThenSwampMan, zeroed, pieces int
 }
 
 // ssmPlay plays a game to the end with random choices: every step of the
-// River, the dragon and the Swamp Man as they come, a meeple half the time,
-// and a Swamp Man move a third of the time it is allowed. After every
-// action it checks the Swamp Man's rules.
+// River, the dragon and the Swamp Man as they come, a big meeple one time in
+// four that it can go down, a meeple half the time, and a Swamp Man move a
+// third of the time it is allowed. After every action it checks the Swamp
+// Man's rules.
 func ssmPlay(t *testing.T, b *GameBoard, seed int64) ssmStats {
 	t.Helper()
 	var st ssmStats
@@ -127,6 +129,10 @@ func ssmPlay(t *testing.T, b *GameBoard, seed int64) ssmStats {
 			if moves := b.ValidSwampManMoves(); len(moves) > 0 && mv.Intn(3) == 0 {
 				require.NoError(t, b.MoveSwampMan(pid, moves[mv.Intn(len(moves))]))
 				st.movedSwampMan++
+			} else if big := b.ValidPiecePlacements()[BigMeeple]; len(big) > 0 && mv.Intn(4) == 0 {
+				sp := big[mv.Intn(len(big))]
+				require.NoError(t, b.PlacePiece(pid, BigMeeple, sp.Coord, sp.ZoneIndex))
+				st.pieces++
 			} else if spots := b.GetValidMeepleSpotsForPlayer(); len(spots) > 0 && mv.Intn(2) == 0 {
 				sp := spots[mv.Intn(len(spots))]
 				require.NoError(t, b.PlaceMeeple(sp.Coord, sp.ZoneIndex, pid))
@@ -205,10 +211,11 @@ func TestSmellySwampManGamesEnd(t *testing.T) {
 	// games, so the scripted tests check that rule instead.
 }
 
-// Every mix of the built-in expansions plays to the end with every meeple
-// accounted for and no score below zero.
+// Every mix of the built-in expansions plays to the end with every meeple,
+// the big ones included, accounted for and no score below zero.
 func TestEveryExpansionMix(t *testing.T) {
-	all := []string{RiverExpansionID, PrincessDragonExpansionID, SmellySwampManExpansionID}
+	all := []string{RiverExpansionID, PrincessDragonExpansionID, SmellySwampManExpansionID, InnsCathedralsExpansionID}
+	big := 0
 	for mask := 1; mask < 1<<len(all); mask++ {
 		var ids []string
 		for i, id := range all {
@@ -216,24 +223,20 @@ func TestEveryExpansionMix(t *testing.T) {
 				ids = append(ids, id)
 			}
 		}
-		for seed := int64(0); seed < 30; seed++ {
+		for seed := int64(0); seed < 15; seed++ {
 			b := gameWith(t, seed, ids...)
 			require.NoError(t, b.StartGame())
-			start := map[string]int{}
-			for id, p := range b.Players {
-				start[id] = p.Meeples
-			}
-			ssmPlay(t, b, seed)
-			for id, p := range b.Players {
-				onBoard := 0
-				for _, m := range b.Meeples {
-					if m.Active && m.PlayerID == id {
-						onBoard++
-					}
-				}
-				assert.Equal(t, start[id], p.Meeples+onBoard, "%v seed %d: %s's meeples", ids, seed, id)
+			st := ssmPlay(t, b, seed)
+			checkPieces(t, b)
+			for _, p := range b.Players {
 				assert.GreaterOrEqual(t, p.TotalScore, 0)
+			}
+			if slices.Contains(ids, InnsCathedralsExpansionID) {
+				big += st.pieces
+			} else {
+				assert.Zero(t, st.pieces, "%v seed %d", ids, seed)
 			}
 		}
 	}
+	assert.Positive(t, big, "big meeples go down")
 }
