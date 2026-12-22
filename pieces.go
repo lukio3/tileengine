@@ -11,10 +11,10 @@ import (
 const OrdinaryMeeple = "default"
 
 // PieceKind is a kind of meeple an expansion gives each player, beside
-// their ordinary ones, such as a big meeple that counts as two. It follows
-// every rule an ordinary meeple does: it claims the same features, is sent
-// home by the same things, and earns the same points. Only its strength
-// when players share a feature differs.
+// their ordinary ones, such as a big meeple that counts as two. Unless the
+// kind says otherwise it follows every rule an ordinary meeple does: it
+// claims the same features, is sent home by the same things, and earns the
+// same points. Only its strength when players share a feature differs.
 //
 // Each player's pieces in hand are in Player.Supply, by kind. PlacePiece
 // puts one on the board as a Meeple with the kind's ID as its Type, and
@@ -26,8 +26,28 @@ type PieceKind struct {
 	// PerPlayer is how many each player starts with, from 1.
 	PerPlayer int
 	// Weight is how many ordinary meeples one counts as when working out
-	// who has the most in a feature, from 1. It doesn't change the points.
+	// who has the most in a feature. It doesn't change the points. With 0 it
+	// never earns its owner a share by itself, but its feature counts as
+	// occupied all the same.
 	Weight int
+	// Strength, if set, gives the strength of one piece in place of Weight,
+	// for a kind whose strength can change.
+	Strength func(gb *GameBoard, m *Meeple) int
+	// Features are the features it may go on, or nil for all that an
+	// ordinary meeple may.
+	Features []Feature
+	// Joins lets it go on a feature that other meeples already stand on.
+	Joins bool
+	// Check, if set, has the last word on whether playerID may put one on
+	// group, for a kind with rules of its own. Return an error to refuse. It
+	// must not change the board.
+	Check func(gb *GameBoard, playerID string, group *FeatureGroup) error
+}
+
+// ordinaryRules reports whether k may go exactly where an ordinary meeple
+// may.
+func (k PieceKind) ordinaryRules() bool {
+	return k.Features == nil && !k.Joins && k.Check == nil
 }
 
 // validatePieceKinds checks the pieces an expansion declares.
@@ -43,8 +63,8 @@ func validatePieceKinds(kinds []PieceKind) error {
 			return fmt.Errorf("piece kind '%s' is listed more than once", k.ID)
 		case k.PerPlayer < 1:
 			return fmt.Errorf("piece kind '%s': PerPlayer must be 1 or more, not %d", k.ID, k.PerPlayer)
-		case k.Weight < 1:
-			return fmt.Errorf("piece kind '%s': Weight must be 1 or more, not %d", k.ID, k.Weight)
+		case k.Weight < 0:
+			return fmt.Errorf("piece kind '%s': Weight must be 0 or more, not %d", k.ID, k.Weight)
 		}
 		seen[k.ID] = true
 	}
@@ -99,6 +119,9 @@ func (gb *GameBoard) strengthOf(m *Meeple) int {
 		return 1
 	}
 	if k, ok := gb.pieceKind(m.Type); ok {
+		if k.Strength != nil {
+			return k.Strength(gb, m)
+		}
 		return k.Weight
 	}
 	return 1
@@ -142,8 +165,8 @@ func (gb *GameBoard) sendHome(m *Meeple) {
 }
 
 // CanPlacePieceAt is CanPlaceMeepleAt for a piece of any kind: the ID of a
-// PieceKind one of the game's expansions adds, or OrdinaryMeeple. The rules
-// are the same for all of them, but each needs one of its own kind in hand.
+// PieceKind one of the game's expansions adds, or OrdinaryMeeple. Each needs
+// one of its own kind in hand, and a kind may have rules of its own.
 func (gb *GameBoard) CanPlacePieceAt(playerID, kind string, coord Coord, zoneIndex int) error {
 	if !gb.IsPlayersTurn(playerID) {
 		return fmt.Errorf("not your turn")
@@ -165,7 +188,11 @@ func (gb *GameBoard) CanPlacePieceAt(playerID, kind string, coord Coord, zoneInd
 		}
 		return fmt.Errorf("no piece of kind '%s' left", kind)
 	}
-	return gb.canClaim(playerID, coord, zoneIndex)
+	k := PieceKind{ID: kind}
+	if kind != OrdinaryMeeple {
+		k, _ = gb.pieceKind(kind)
+	}
+	return gb.canClaim(playerID, k, coord, zoneIndex)
 }
 
 // PlacePiece is PlaceMeeple for a piece of any kind: the ID of a PieceKind
@@ -225,18 +252,44 @@ func (gb *GameBoard) ValidPiecePlacements() map[string][]MeepleSpot {
 		return nil
 	}
 	var out map[string][]MeepleSpot
-	var spots []MeepleSpot
-	for kind, left := range player.Supply {
-		if left <= 0 {
+	var shared []MeepleSpot // for every kind that follows the ordinary rules
+	for _, k := range gb.pieceKinds() {
+		if player.Supply[k.ID] <= 0 {
 			continue
 		}
-		if out == nil { // every kind may go on the same spots
-			if spots = gb.openMeepleSpots(); len(spots) == 0 {
-				return nil
+		var spots []MeepleSpot
+		if k.ordinaryRules() {
+			if shared == nil {
+				shared = append([]MeepleSpot{}, gb.openMeepleSpots()...)
 			}
+			spots = slices.Clone(shared)
+		} else {
+			spots = gb.spotsFor(k)
+		}
+		if len(spots) == 0 {
+			continue
+		}
+		if out == nil {
 			out = make(map[string][]MeepleSpot, len(player.Supply))
 		}
-		out[kind] = slices.Clone(spots)
+		out[k.ID] = spots
 	}
 	return out
+}
+
+// spotsFor lists where the current player may put a piece of a kind with
+// rules of its own, in the meeple phase.
+func (gb *GameBoard) spotsFor(k PieceKind) []MeepleSpot {
+	if gb.LastPlacedTile == nil {
+		return nil
+	}
+	var spots []MeepleSpot
+	for _, c := range append([]Coord{*gb.LastPlacedTile}, gb.extraMeepleTiles()...) {
+		for zi := range gb.tileMap[c].Tile.Zones {
+			if gb.canClaim(gb.Turn.PlayerID, k, c, zi) == nil {
+				spots = append(spots, MeepleSpot{Coord: c, ZoneIndex: zi})
+			}
+		}
+	}
+	return spots
 }

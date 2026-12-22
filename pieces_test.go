@@ -37,7 +37,7 @@ func TestPieceKindValidation(t *testing.T) {
 	assert.ErrorContains(t, with(PieceKind{PerPlayer: 1, Weight: 2}), "no ID")
 	assert.ErrorContains(t, with(PieceKind{ID: "default", PerPlayer: 1, Weight: 2}), "ordinary meeples")
 	assert.ErrorContains(t, with(PieceKind{ID: "a", Weight: 2}), "PerPlayer")
-	assert.ErrorContains(t, with(PieceKind{ID: "a", PerPlayer: 1}), "Weight")
+	assert.ErrorContains(t, with(PieceKind{ID: "a", PerPlayer: 1, Weight: -1}), "Weight")
 	assert.ErrorContains(t, with(testPieces[0], testPieces[0]), "more than once")
 
 	cfg := extraConfig(ExpansionRef{"test-pieces", 1}, ExpansionRef{"test-pieces-clash", 1})
