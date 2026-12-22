@@ -422,6 +422,7 @@ optional hooks, run in the order the game lists its expansions:
 |---|---|---|
 | `Deal` | once, in `StartGame`, before racks are dealt | yes |
 | `CanPlace` | for every tile placement and legal-move list | no |
+| `Adapt` | for a tile that doesn't fit; can return it changed so that it does | no |
 | `CanPlaceMeeple` | for every meeple placement and legal-move list | no |
 | `MeepleTiles` | in the meeple phase: other tiles a meeple may go on this turn | no |
 | `Draw` | each time a tile is drawn for a rack; can set it aside | yes |
@@ -429,6 +430,7 @@ optional hooks, run in the order the game lists its expansions:
 | `TurnStart` | as play passes to the next player | yes |
 | `FeatureScored` | for each scored feature, before its meeples go home | yes |
 | `FeaturePoints` | just before a city, road or monastery's points are given; returns the points | no |
+| `Spares` | for each feature about to be scored; can leave it unscored, with its meeples in place | no |
 | `TieBreak` | when players tie for the most meeples in a scored feature; returns who still scores | no |
 | `MeepleStep` | each time a turn reaches its meeple step; can add a step first | yes |
 | `Step` | at each stage of a turn; can wait for a player's choice first | yes |

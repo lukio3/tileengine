@@ -115,6 +115,9 @@ const (
 	BonusWine  BonusType = "wine"
 	BonusGrain BonusType = "grain"
 	BonusCloth BonusType = "cloth"
+	// BonusBridge marks a road that runs over a bridge, put on the tile as it
+	// was placed (see BridgesCastlesExpansion). No tile in a catalog has one.
+	BonusBridge BonusType = "bridge"
 )
 
 // ZoneBonus is something drawn on a zone that can change what its feature
@@ -1652,7 +1655,7 @@ func (gb *GameBoard) canClaim(playerID string, kind PieceKind, coord Coord, zone
 
 	// The feature must have no meeple yet, unless this kind may join others.
 	group, _ := gb.exploreFeature(coord, zone, zoneIndex)
-	if !kind.Joins && len(group.Meeples) > 0 {
+	if len(group.Meeples) > 0 && (!kind.Joins || gb.spared(group)) {
 		for _, m := range group.Meeples {
 			if m.Coord == coord && m.ZoneIndex == zoneIndex {
 				return fmt.Errorf("zone already has a meeple")
@@ -1810,7 +1813,9 @@ func (gb *GameBoard) PlaceTile(coord Coord, tile Tile) error {
 			snap = gb.snapshotPlace(player)
 			player.TileRack = append(player.TileRack[:index], player.TileRack[index+1:]...)
 			gb.FillPlayerTileRack(gb.Turn.PlayerID)
-			tile = own
+			if tile, err = gb.asPlaced(coord, own); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -2493,6 +2498,9 @@ func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
 		if len(group.Meeples) == 0 {
 			continue // no meeples → no one scores
 		}
+		if gb.spared(group) {
+			continue
+		}
 
 		// Collect players with majority, in turn order
 		majorityOwners := gb.breakTie(group, gb.majorityOwners(meepleCounts))
@@ -2624,7 +2632,7 @@ func (gb *GameBoard) ScoreIncompleteFeatures() []ScoringEvent {
 
 		// Only score features that are incomplete but have meeples
 		meepleCounts := gb.meepleStrength(group)
-		if len(meepleCounts) == 0 {
+		if len(meepleCounts) == 0 || gb.spared(group) {
 			continue
 		}
 

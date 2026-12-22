@@ -47,9 +47,9 @@ type Expansion struct {
 // Each is optional. When a game has several expansions they run in the
 // order GameConfig.Expansions lists them, and the first error wins.
 //
-// Deal, CanPlace, CanPlaceMeeple, MeepleTiles and Moves only check, list or
-// set up; the others act during play and may change the board, as each one's
-// comment says, except FeaturePoints, which only works out points. A game with no expansions runs none of them.
+// Some only check or list something and must not change the board; the
+// others act during play and may, as each one's comment says. A game with no
+// expansions runs none of them.
 type ExpansionRules struct {
 	// Deal runs once, in StartGame, after the turn order is drawn and
 	// before any tile is dealt to a rack. It may rearrange gb.DrawPile and
@@ -63,6 +63,15 @@ type ExpansionRules struct {
 	// The engine asks it for every legal-move list as well as for the
 	// placement itself, so the two always agree. It must not change the board.
 	CanPlace func(gb *GameBoard, coord Coord, tile Tile) error
+	// Adapt may give a tile that doesn't fit at coord, already turned to its
+	// rotation, something that makes it fit, such as a bridge. It returns the
+	// tile as it would then be, with true. The engine checks that it fits,
+	// asks CanPlace about it, and puts it on the board that way, so its zones
+	// can differ from the catalog's tile with the same ID. Keep the zones the
+	// tile has in their order, and add any new one at the end. It is asked for
+	// every legal-move list too, and must not change the board, nor the zones
+	// of the tile it is given.
+	Adapt func(gb *GameBoard, coord Coord, tile Tile) (Tile, bool)
 	// CanPlaceMeeple says whether playerID may put a meeple on zone
 	// zoneIndex of the tile at coord, once the core rules allow it. It is
 	// asked about every kind of piece (see PieceKind). Return an error to
@@ -119,6 +128,10 @@ type ExpansionRules struct {
 	// must not change the board, and may be asked about the same feature
 	// more than once.
 	FeaturePoints func(gb *GameBoard, group *FeatureGroup, final bool, points int) int
+	// Spares says a finished or unfinished feature isn't to be scored, either
+	// during play or at the end, and that the meeples on it stay where they
+	// are. No piece may join them there. It must not change the board.
+	Spares func(gb *GameBoard, group *FeatureGroup) bool
 	// TieBreak may settle a tie for the most meeples in a feature that is
 	// being scored, during play or at the end. It is given the players who
 	// tie, in turn order, and returns those who still score, in the same
@@ -402,10 +415,43 @@ func (gb *GameBoard) expansionRules() ([]ExpansionRules, error) {
 	return rules, nil
 }
 
-// canPlace is fitsAt plus every expansion's CanPlace rule. Every placement
+// asPlaced is tile as it would lie at coord: as it is if it fits, or as an
+// expansion's Adapt rule makes it fit. It returns an error if it can't.
+func (gb *GameBoard) asPlaced(coord Coord, tile Tile) (Tile, error) {
+	err := gb.fitsAt(coord, tile)
+	if err == nil {
+		return tile, nil
+	}
+	if _, taken := gb.tileMap[coord]; taken {
+		return tile, err
+	}
+	for _, r := range gb.actingRules() {
+		if r.Adapt == nil {
+			continue
+		}
+		if adapted, ok := r.Adapt(gb, coord, tile); ok && gb.fitsAt(coord, adapted) == nil {
+			return adapted, nil
+		}
+	}
+	return tile, err
+}
+
+// spared reports whether an expansion's Spares rule keeps group from being
+// scored.
+func (gb *GameBoard) spared(group *FeatureGroup) bool {
+	for _, r := range gb.actingRules() {
+		if r.Spares != nil && r.Spares(gb, group) {
+			return true
+		}
+	}
+	return false
+}
+
+// canPlace is asPlaced plus every expansion's CanPlace rule. Every placement
 // check and legal-move list goes through it.
 func (gb *GameBoard) canPlace(coord Coord, tile Tile) error {
-	if err := gb.fitsAt(coord, tile); err != nil {
+	tile, err := gb.asPlaced(coord, tile)
+	if err != nil {
 		return err
 	}
 	if len(gb.Config.Expansions) == 0 {
