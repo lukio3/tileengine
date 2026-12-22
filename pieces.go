@@ -116,14 +116,17 @@ func (p *Player) inHand(kind string) int {
 // whichever supply it came from.
 func (gb *GameBoard) sendHome(m *Meeple) {
 	m.Active = false
-	owner, ok := gb.Players[m.PlayerID]
-	if !ok {
-		return
+	if owner, ok := gb.Players[m.PlayerID]; ok {
+		if _, special := owner.Supply[m.Type]; special {
+			owner.Supply[m.Type]++
+		} else {
+			owner.Meeples++
+		}
 	}
-	if _, special := owner.Supply[m.Type]; special {
-		owner.Supply[m.Type]++
-	} else {
-		owner.Meeples++
+	for _, r := range gb.actingRules() {
+		if r.PieceHome != nil {
+			r.PieceHome(gb, m)
+		}
 	}
 }
 
@@ -161,18 +164,7 @@ func (gb *GameBoard) PlacePiece(playerID, kind string, coord Coord, zoneIndex in
 	if err := gb.CanPlacePieceAt(playerID, kind, coord, zoneIndex); err != nil {
 		return err
 	}
-	gb.Meeples = append(gb.Meeples, &Meeple{
-		PlayerID:  playerID,
-		ZoneIndex: zoneIndex,
-		Coord:     coord,
-		Type:      kind,
-		Active:    true,
-	})
-	if player := gb.Players[playerID]; kind == OrdinaryMeeple {
-		player.Meeples--
-	} else {
-		player.Supply[kind]--
-	}
+	gb.putPiece(playerID, kind, coord, zoneIndex)
 
 	// Clear the last placed tile since meeple phase is complete
 	gb.LastPlacedTile = nil
@@ -180,6 +172,30 @@ func (gb *GameBoard) PlacePiece(playerID, kind string, coord Coord, zoneIndex in
 	// Move to score phase - turn advancement will be handled by AutoAdvanceTurn()
 	gb.Turn.Phase = PhaseScore
 	return nil
+}
+
+// putPiece takes a piece of this kind from playerID's hand and puts it on
+// the board, without checking anything.
+func (gb *GameBoard) putPiece(playerID, kind string, coord Coord, zoneIndex int) *Meeple {
+	m := &Meeple{
+		PlayerID:  playerID,
+		ZoneIndex: zoneIndex,
+		Coord:     coord,
+		Type:      kind,
+		Active:    true,
+	}
+	gb.Meeples = append(gb.Meeples, m)
+	if player := gb.Players[playerID]; kind == OrdinaryMeeple {
+		player.Meeples--
+	} else {
+		player.Supply[kind]--
+	}
+	for _, r := range gb.actingRules() {
+		if r.PiecePlaced != nil {
+			r.PiecePlaced(gb, m)
+		}
+	}
+	return m
 }
 
 // ValidPiecePlacements lists, for each kind of piece an expansion adds that

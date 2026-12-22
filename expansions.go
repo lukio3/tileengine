@@ -40,9 +40,9 @@ type Expansion struct {
 // Each is optional. When a game has several expansions they run in the
 // order GameConfig.Expansions lists them, and the first error wins.
 //
-// Deal, CanPlace, CanPlaceMeeple and MeepleTiles only check or set up; Draw, AfterPlace,
-// TurnStart, FeatureScored and GameEnd act during play and may change the
-// board, as each one's comment says. A game with no expansions runs none of them.
+// Deal, CanPlace, CanPlaceMeeple, MeepleTiles and Moves only check, list or
+// set up; the others act during play and may change the board, as each one's
+// comment says, except FeaturePoints, which only works out points. A game with no expansions runs none of them.
 type ExpansionRules struct {
 	// Deal runs once, in StartGame, after the turn order is drawn and
 	// before any tile is dealt to a rack. It may rearrange gb.DrawPile and
@@ -119,6 +119,32 @@ type ExpansionRules struct {
 	// board, including the turn's phase, to give the turn another step
 	// first. The meeple legal-move lists are worked out after it runs.
 	MeepleStep func(gb *GameBoard)
+	// Step is asked at each Stage of a turn, so an expansion can act there
+	// or put a choice to a player first. To do that it returns wait true:
+	// the turn then stays in PhaseStep until someone makes one of the moves
+	// this expansion's Moves rule lists, after which Step is asked again at
+	// the same stage, until it returns false. It is asked once for each time
+	// the turn reaches the stage if it never waits. It may change the board,
+	// and events it returns are listed with that turn's scoring; at
+	// StagePlaced leave points to a later stage or to Do, since PlaceTile
+	// has no events to return.
+	Step func(gb *GameBoard, stage Stage) (wait bool, events []ScoringEvent)
+	// Moves lists the expansion's own moves open now, in any phase (see
+	// Move); the engine fills in each one's Expansion. Turn.Phase says where
+	// the turn is, and in PhaseStep, where only the expansion that is waiting
+	// is asked, Turn.Stage too: put the most harmless move first there. It is
+	// asked often, and must not change the board.
+	Moves func(gb *GameBoard) []Move
+	// Do makes a move that Moves has just listed. It may change the board.
+	// In the meeple step, a move made instead of placing a meeple should end
+	// that step, as PlaceMeeple does. Check everything that can fail before
+	// changing anything.
+	Do func(gb *GameBoard, m Move) ([]ScoringEvent, error)
+	// PiecePlaced runs once a player has put m, a meeple of any kind, on the
+	// board, and PieceHome once m has been taken off it and given back,
+	// for whatever reason. They may change the expansion's own state.
+	PiecePlaced func(gb *GameBoard, m *Meeple)
+	PieceHome   func(gb *GameBoard, m *Meeple)
 	// GameEnd runs once, when the game ends, after every unfinished feature
 	// and field is scored and before the winners are worked out. It may add
 	// to players' TotalScore, for points that belong to no feature on the
@@ -454,7 +480,7 @@ func (gb *GameBoard) afterPlace(coord Coord, tile Tile, player *Player, snap *pl
 			return err
 		}
 	}
-	if gb.Turn.Phase == PhaseMeeple && gb.hasMeepleStep() {
+	if gb.Turn.Phase == PhaseMeeple && (gb.hasMeepleStep() || gb.hasStep()) {
 		gb.meepleStep()
 		ran = true
 	}
@@ -483,12 +509,15 @@ func (gb *GameBoard) meepleStep() {
 			return // a rule gave the turn a step of its own first
 		}
 	}
+	gb.step(StagePlaced, 0)
 }
 
 // ReachMeepleStep is for an expansion that gives a turn a step of its own
 // before the meeple step (such as the dragon's journey): call it after
 // setting the turn back to PhaseMeeple. It runs every expansion's
-// MeepleStep rule and works out the meeple legal-move lists again.
+// MeepleStep rule, then their Step rules at StagePlaced, and works out the
+// meeple legal-move lists again. A step taken through Step and Moves needs no
+// such call.
 func (gb *GameBoard) ReachMeepleStep() {
 	if gb.Turn.Phase == PhaseMeeple {
 		gb.meepleStep()
