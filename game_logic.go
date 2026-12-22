@@ -2371,6 +2371,7 @@ func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
 		case FeatureMonastery:
 			points = rules.Monastery
 		}
+		points = gb.featurePoints(group, false, points)
 
 		// Apply scoring to players and create scoring events
 		for _, playerID := range majorityOwners {
@@ -2522,12 +2523,20 @@ func (gb *GameBoard) ScoreIncompleteFeatures() []ScoringEvent {
 		default:
 			continue
 		}
+		zeroed := false // an expansion took away all the points it had
+		if group.Type != FeatureField {
+			core := points
+			points = gb.featurePoints(group, true, core)
+			zeroed = core > 0 && points == 0
+		}
 
 		// Majority scoring, owners in turn order
 		majorityOwners := gb.majorityOwners(meepleCounts)
 
-		// Apply scoring to players and create scoring events (only if points > 0)
-		if points > 0 {
+		// Apply scoring to players and create scoring events, if there are
+		// points, or if an expansion took them all away: then the event says
+		// 0, as it does during play, so players can see what happened.
+		if points > 0 || zeroed {
 			for _, playerID := range majorityOwners {
 				player := gb.Players[playerID]
 				player.TotalScore += points
