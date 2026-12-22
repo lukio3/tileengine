@@ -511,6 +511,9 @@ type Turn struct {
 	// GameConfig.Expansions, is waiting for a choice.
 	Stage   Stage `json:"stage,omitempty"`
 	StageAt int   `json:"stageAt,omitempty"`
+	// Extra is set during a second turn in a row for the same player, which
+	// an expansion gave them.
+	Extra bool `json:"extra,omitempty"`
 }
 
 type GameState string
@@ -1795,7 +1798,9 @@ func sameShape(a, b Tile) bool {
 // EndTurn finishes the current player's turn once their tile is down,
 // whether or not they placed a meeple: it scores any features the turn
 // finished, then passes play to the next player who has a tile (straight to
-// their place phase) or, when every rack is empty, ends the game.
+// their place phase) or, when every rack is empty, ends the game. An
+// expansion can give the same player a second turn first, so read Turn
+// rather than assume who is next.
 //
 // scored holds this turn's scoring, followed by any points an expansion
 // gives as the next player's turn begins; final holds the end-of-game

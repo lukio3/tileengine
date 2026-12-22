@@ -85,8 +85,9 @@ type ExpansionRules struct {
 	// changing meeples or scores.
 	AfterPlace func(gb *GameBoard, coord Coord, tile Tile) error
 	// TurnStart runs each time play passes to the next player, as their
-	// turn begins (not for the game's first turn, not for a player skipped
-	// because they have no tile left, and not once the game has ended). It
+	// turn begins (not for the game's first turn, not for an extra turn, not
+	// for a player skipped because they have no tile left, and not once the
+	// game has ended). It
 	// may change the board. Scoring events it returns are listed
 	// after that turn's own scoring in the scored result of EndTurn, the
 	// call that passed play, or in the scored result of
@@ -140,6 +141,13 @@ type ExpansionRules struct {
 	// that step, as PlaceMeeple does. Check everything that can fail before
 	// changing anything.
 	Do func(gb *GameBoard, m Move) ([]ScoringEvent, error)
+	// ExtraTurn is asked once a turn's scoring is done, before play passes.
+	// If any expansion says true, the same player takes a second turn at
+	// once, as long as they have a tile: tile, meeple step and scoring, with
+	// Turn.Extra set. It isn't asked again after that one, so there is never
+	// a third, and TurnStart rules don't run for it. It may change the
+	// expansion's own state, and every expansion is asked each time.
+	ExtraTurn func(gb *GameBoard) bool
 	// PiecePlaced runs once a player has put m, a meeple of any kind, on the
 	// board, and PieceHome once m has been taken off it and given back,
 	// for whatever reason. They may change the expansion's own state.
