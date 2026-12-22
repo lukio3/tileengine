@@ -2,6 +2,7 @@ package tileengine
 
 import (
 	"fmt"
+	"slices"
 )
 
 // ValidateTileCatalog validates an entire tile catalog and returns an error if invalid.
@@ -105,11 +106,12 @@ func ValidateTileEdgeCoverage(tile Tile, catalogName, tileID string) error {
 	edgeSegments := map[string]struct {
 		full     EdgeSegment
 		segments []EdgeSegment
+		halves   [2]EdgeSegment
 	}{
-		"North": {NorthFull, []EdgeSegment{NorthWest, NorthMid, NorthEast}},
-		"East":  {EastFull, []EdgeSegment{EastNorth, EastMid, EastSouth}},
-		"South": {SouthFull, []EdgeSegment{SouthEast, SouthMid, SouthWest}},
-		"West":  {WestFull, []EdgeSegment{WestNorth, WestMid, WestSouth}},
+		"North": {NorthFull, []EdgeSegment{NorthWest, NorthMid, NorthEast}, [2]EdgeSegment{NorthHalfWest, NorthHalfEast}},
+		"East":  {EastFull, []EdgeSegment{EastNorth, EastMid, EastSouth}, [2]EdgeSegment{EastHalfNorth, EastHalfSouth}},
+		"South": {SouthFull, []EdgeSegment{SouthEast, SouthMid, SouthWest}, [2]EdgeSegment{SouthHalfWest, SouthHalfEast}},
+		"West":  {WestFull, []EdgeSegment{WestNorth, WestMid, WestSouth}, [2]EdgeSegment{WestHalfNorth, WestHalfSouth}},
 	}
 
 	// For each edge (North, East, South, West), verify coverage
@@ -122,6 +124,18 @@ func ValidateTileEdgeCoverage(tile Tile, catalogName, tileID string) error {
 			if segmentCount[seg] > 0 {
 				individualSegmentCount++
 			}
+		}
+
+		// Rule 12: A split side has both halves, of the same feature, and
+		// nothing else on that side.
+		if a, b := segmentCount[edgeInfo.halves[0]], segmentCount[edgeInfo.halves[1]]; a+b > 0 {
+			if a+b != 2 || hasFull || individualSegmentCount > 0 {
+				return fmt.Errorf("catalog '%s': tile '%s' %s edge must be split into both its halves and nothing else", catalogName, tileID, edgeName)
+			}
+			if tile.typeAt(edgeInfo.halves[0]) != tile.typeAt(edgeInfo.halves[1]) {
+				return fmt.Errorf("catalog '%s': tile '%s' %s edge is split between two different features", catalogName, tileID, edgeName)
+			}
+			continue
 		}
 
 		// Rule 6: Cannot have both Full and individual segments on the same edge
@@ -147,6 +161,16 @@ func ValidateTileEdgeCoverage(tile Tile, catalogName, tileID string) error {
 		}
 	}
 	return nil
+}
+
+// typeAt is the feature on this segment of the tile's edge.
+func (t Tile) typeAt(seg EdgeSegment) Feature {
+	for _, z := range t.Zones {
+		if slices.Contains(z.Edges, seg) {
+			return z.Type
+		}
+	}
+	return ""
 }
 
 // validateRiverZone checks the shape of one river zone.

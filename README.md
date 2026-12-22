@@ -116,7 +116,9 @@ WestSouth                           EastSouth
 ```
 
 A city or field that covers a whole side uses `NorthFull`, `EastFull` and so
-on. A zone's `X`, `Y` (0-100, from the bottom left) is where its meeple stands,
+on. When two separate zones of the same feature share a side, each takes half of
+it (`NorthHalfWest` and `NorthHalfEast`): the side still matches a full one, which
+then joins the two. A zone's `X`, `Y` (0-100, from the bottom left) is where its meeple stands,
 for drawing.
 
 ```go

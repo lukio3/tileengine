@@ -163,6 +163,21 @@ const (
 	WestNorth EdgeSegment = "WestNorth"
 	WestMid   EdgeSegment = "WestMid"
 	WestSouth EdgeSegment = "WestSouth"
+
+	// Halves of a full edge, for a side that shows one feature all along but
+	// where two separate zones of the tile meet. To its neighbour such a side
+	// is no different from a full one: a tile with a full side of the same
+	// feature fits beside it, and joins the two zones. Two such sides facing
+	// each other join half to half, and stay apart. A side has both halves or
+	// neither, of the same feature.
+	NorthHalfWest EdgeSegment = "NorthHalfWest"
+	NorthHalfEast EdgeSegment = "NorthHalfEast"
+	EastHalfNorth EdgeSegment = "EastHalfNorth"
+	EastHalfSouth EdgeSegment = "EastHalfSouth"
+	SouthHalfWest EdgeSegment = "SouthHalfWest"
+	SouthHalfEast EdgeSegment = "SouthHalfEast"
+	WestHalfNorth EdgeSegment = "WestHalfNorth"
+	WestHalfSouth EdgeSegment = "WestHalfSouth"
 )
 
 var OppositeSegments = map[EdgeSegment]EdgeSegment{
@@ -182,6 +197,15 @@ var OppositeSegments = map[EdgeSegment]EdgeSegment{
 	WestNorth: EastNorth,
 	WestMid:   EastMid,
 	WestSouth: EastSouth,
+
+	NorthHalfWest: SouthHalfWest,
+	NorthHalfEast: SouthHalfEast,
+	EastHalfNorth: WestHalfNorth,
+	EastHalfSouth: WestHalfSouth,
+	SouthHalfWest: NorthHalfWest,
+	SouthHalfEast: NorthHalfEast,
+	WestHalfNorth: EastHalfNorth,
+	WestHalfSouth: EastHalfSouth,
 }
 
 var edgeSegmentToDirection = map[EdgeSegment]Direction{
@@ -209,16 +233,54 @@ var edgeSegmentToDirection = map[EdgeSegment]Direction{
 
 func (es EdgeSegment) BaseDirection() Direction {
 	switch es {
-	case NorthFull, NorthWest, NorthMid, NorthEast:
+	case NorthFull, NorthWest, NorthMid, NorthEast, NorthHalfWest, NorthHalfEast:
 		return North
-	case EastFull, EastNorth, EastMid, EastSouth:
+	case EastFull, EastNorth, EastMid, EastSouth, EastHalfNorth, EastHalfSouth:
 		return East
-	case SouthFull, SouthWest, SouthMid, SouthEast:
+	case SouthFull, SouthWest, SouthMid, SouthEast, SouthHalfEast, SouthHalfWest:
 		return South
-	case WestFull, WestNorth, WestMid, WestSouth:
+	case WestFull, WestNorth, WestMid, WestSouth, WestHalfNorth, WestHalfSouth:
 		return West
 	}
 	return edgeSegmentToDirection[es]
+}
+
+// alsoJoins lists the segments across the side that seg joins besides its
+// opposite: a full edge joins both halves of a split one, and a half joins a
+// full edge.
+func alsoJoins(seg EdgeSegment) (a, b EdgeSegment) {
+	switch seg {
+	case NorthFull:
+		return SouthHalfWest, SouthHalfEast
+	case EastFull:
+		return WestHalfNorth, WestHalfSouth
+	case SouthFull:
+		return NorthHalfWest, NorthHalfEast
+	case WestFull:
+		return EastHalfNorth, EastHalfSouth
+	case NorthHalfWest, NorthHalfEast:
+		return SouthFull, SouthFull
+	case EastHalfNorth, EastHalfSouth:
+		return WestFull, WestFull
+	case SouthHalfWest, SouthHalfEast:
+		return NorthFull, NorthFull
+	case WestHalfNorth, WestHalfSouth:
+		return EastFull, EastFull
+	}
+	return "", ""
+}
+
+// joinedTo reports whether any of edges, on the tile across the side, joins
+// seg.
+func joinedTo(seg EdgeSegment, edges []EdgeSegment) bool {
+	across := opposite(seg)
+	a, b := alsoJoins(seg)
+	for _, e := range edges {
+		if e == across || a != "" && (e == a || e == b) {
+			return true
+		}
+	}
+	return false
 }
 
 // opposite is OppositeSegments[seg] without a map lookup.
@@ -275,12 +337,32 @@ func oppositeSide(d Direction) Direction {
 	return Opposite[d]
 }
 
+// quarterTurn is where each half of a split side goes when the tile turns 90
+// degrees clockwise.
+var quarterTurn = map[EdgeSegment]EdgeSegment{
+	NorthHalfWest: EastHalfNorth,
+	NorthHalfEast: EastHalfSouth,
+	EastHalfNorth: SouthHalfEast,
+	EastHalfSouth: SouthHalfWest,
+	SouthHalfEast: WestHalfSouth,
+	SouthHalfWest: WestHalfNorth,
+	WestHalfNorth: NorthHalfEast,
+	WestHalfSouth: NorthHalfWest,
+}
+
 func RotateSegment(seg EdgeSegment, degrees int) EdgeSegment {
 	rotation := (degrees%360 + 360) % 360
 	if rotation == 0 {
 		return seg
 	}
 
+	switch seg {
+	case NorthHalfWest, NorthHalfEast, EastHalfNorth, EastHalfSouth, SouthHalfWest, SouthHalfEast, WestHalfNorth, WestHalfSouth:
+		for ; rotation > 0; rotation -= 90 {
+			seg = quarterTurn[seg]
+		}
+		return seg
+	}
 	switch rotation {
 	case 90:
 		switch seg {
@@ -894,20 +976,13 @@ func (gb *GameBoard) traceFeature(start Coord, startZone FeatureZone, startZoneI
 				continue
 			}
 
-			oppositeSegment := opposite(segment)
 			for neighborZoneIndex, neighborZone := range neighborPlacedTile.Tile.Zones {
-				if neighborZone.Type != currentZone.Type {
-					continue
-				}
-				for _, edge := range neighborZone.Edges {
-					if edge == oppositeSegment {
-						stack = append(stack, FeatureZoneCoord{
-							Coord:     neighborCoord,
-							ZoneIndex: neighborZoneIndex,
-							TileID:    TileID(neighborPlacedTile.Tile.ID),
-						})
-						break
-					}
+				if neighborZone.Type == currentZone.Type && joinedTo(segment, neighborZone.Edges) {
+					stack = append(stack, FeatureZoneCoord{
+						Coord:     neighborCoord,
+						ZoneIndex: neighborZoneIndex,
+						TileID:    TileID(neighborPlacedTile.Tile.ID),
+					})
 				}
 			}
 		}
@@ -1368,10 +1443,11 @@ func sideIndex(d Direction) int {
 
 // segmentSlot places a segment on its side: which side, whether it is the
 // full edge, and which of the three slots (ordered so opposite segments share
-// a slot: NorthWest and SouthWest are both slot 0).
+// a slot: NorthWest and SouthWest are both slot 0). Half of a split side is
+// the full edge to a neighbour.
 func segmentSlot(seg EdgeSegment) (side int, full bool, slot int, ok bool) {
 	switch seg {
-	case NorthFull:
+	case NorthFull, NorthHalfWest, NorthHalfEast:
 		return 0, true, 0, true
 	case NorthWest:
 		return 0, false, 0, true
@@ -1379,7 +1455,7 @@ func segmentSlot(seg EdgeSegment) (side int, full bool, slot int, ok bool) {
 		return 0, false, 1, true
 	case NorthEast:
 		return 0, false, 2, true
-	case EastFull:
+	case EastFull, EastHalfNorth, EastHalfSouth:
 		return 1, true, 0, true
 	case EastNorth:
 		return 1, false, 0, true
@@ -1387,7 +1463,7 @@ func segmentSlot(seg EdgeSegment) (side int, full bool, slot int, ok bool) {
 		return 1, false, 1, true
 	case EastSouth:
 		return 1, false, 2, true
-	case SouthFull:
+	case SouthFull, SouthHalfWest, SouthHalfEast:
 		return 2, true, 0, true
 	case SouthWest:
 		return 2, false, 0, true
@@ -1395,7 +1471,7 @@ func segmentSlot(seg EdgeSegment) (side int, full bool, slot int, ok bool) {
 		return 2, false, 1, true
 	case SouthEast:
 		return 2, false, 2, true
-	case WestFull:
+	case WestFull, WestHalfNorth, WestHalfSouth:
 		return 3, true, 0, true
 	case WestNorth:
 		return 3, false, 0, true
@@ -2230,19 +2306,10 @@ func (gb *GameBoard) IsCityComplete(group *FeatureGroup) bool {
 				continue // fog closes the city here
 			}
 
-			oppositeSegment := opposite(segment)
 			connected := false
 			for _, neighborZone := range neighborTile.Tile.Zones {
-				if neighborZone.Type != FeatureCity {
-					continue
-				}
-				for _, edge := range neighborZone.Edges {
-					if edge == oppositeSegment {
-						connected = true
-						break
-					}
-				}
-				if connected {
+				if neighborZone.Type == FeatureCity && joinedTo(segment, neighborZone.Edges) {
+					connected = true
 					break
 				}
 			}
@@ -2759,22 +2826,31 @@ func (gb *GameBoard) areSegmentsAdjacent(seg1, seg2 EdgeSegment) bool {
 // segmentAdjacency lists, for each edge segment, the segments that share a
 // corner with it or sit next to it along the perimeter.
 var segmentAdjacency = map[EdgeSegment][]EdgeSegment{
-	NorthFull: {WestNorth, WestFull, EastFull, EastNorth},
-	NorthWest: {WestNorth, WestFull, NorthMid},
+	NorthFull: {WestNorth, WestFull, EastFull, EastNorth, WestHalfNorth, EastHalfNorth},
+	NorthWest: {WestNorth, WestFull, NorthMid, WestHalfNorth},
 	NorthMid:  {NorthWest, NorthEast},
-	NorthEast: {NorthMid, EastNorth, EastFull},
-	EastFull:  {NorthEast, NorthFull, SouthFull, SouthEast},
-	EastNorth: {NorthEast, NorthFull, EastMid},
+	NorthEast: {NorthMid, EastNorth, EastFull, EastHalfNorth},
+	EastFull:  {NorthEast, NorthFull, SouthFull, SouthEast, NorthHalfEast, SouthHalfEast},
+	EastNorth: {NorthEast, NorthFull, EastMid, NorthHalfEast},
 	EastMid:   {EastNorth, EastSouth},
-	EastSouth: {EastMid, SouthEast, SouthFull},
-	SouthFull: {EastSouth, EastFull, WestFull, WestSouth},
-	SouthEast: {EastSouth, EastFull, SouthMid},
+	EastSouth: {EastMid, SouthEast, SouthFull, SouthHalfEast},
+	SouthFull: {EastSouth, EastFull, WestFull, WestSouth, EastHalfSouth, WestHalfSouth},
+	SouthEast: {EastSouth, EastFull, SouthMid, EastHalfSouth},
 	SouthMid:  {SouthEast, SouthWest},
-	SouthWest: {SouthMid, WestSouth, WestFull},
-	WestFull:  {SouthWest, SouthFull, NorthFull, NorthWest},
-	WestSouth: {SouthWest, SouthFull, WestMid},
+	SouthWest: {SouthMid, WestSouth, WestFull, WestHalfSouth},
+	WestFull:  {SouthWest, SouthFull, NorthFull, NorthWest, NorthHalfWest, SouthHalfWest},
+	WestSouth: {SouthWest, SouthFull, WestMid, SouthHalfWest},
 	WestMid:   {WestSouth, WestNorth},
-	WestNorth: {WestMid, NorthWest, NorthFull},
+	WestNorth: {WestMid, NorthWest, NorthFull, NorthHalfWest},
+
+	NorthHalfWest: {WestNorth, WestFull, WestHalfNorth},
+	NorthHalfEast: {EastNorth, EastFull, EastHalfNorth},
+	EastHalfNorth: {NorthEast, NorthFull, NorthHalfEast},
+	EastHalfSouth: {SouthEast, SouthFull, SouthHalfEast},
+	SouthHalfEast: {EastSouth, EastFull, EastHalfSouth},
+	SouthHalfWest: {WestSouth, WestFull, WestHalfSouth},
+	WestHalfNorth: {NorthWest, NorthFull, NorthHalfWest},
+	WestHalfSouth: {SouthWest, SouthFull, SouthHalfWest},
 }
 
 // oppositeFullEdgesAdjacent returns true if seg1 and seg2 are opposite full edges
