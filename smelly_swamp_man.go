@@ -91,6 +91,10 @@ type SwampManState struct {
 	// moved straight back to the city or road that holds it. It is cleared
 	// whenever he is put on the board afresh.
 	CameFrom *MeepleSpot `json:"cameFrom,omitempty"`
+	// LeftFrom is the zone he stood on in the finished city or road he was
+	// last taken off, until he is put on the board again. SwampManInFeature
+	// uses it to say why that city or road scored 0.
+	LeftFrom *MeepleSpot `json:"leftFrom,omitempty"`
 }
 
 // SwampMan returns the Swamp Man's saved state.
@@ -101,7 +105,7 @@ func (gb *GameBoard) SwampMan() (SwampManState, error) {
 }
 
 func (gb *GameBoard) saveSwampMan(s SwampManState) error {
-	if !s.In && s.At == nil && s.WaitsFor == "" && s.CameFrom == nil {
+	if !s.In && s.At == nil && s.WaitsFor == "" && s.CameFrom == nil && s.LeftFrom == nil {
 		return gb.SaveExpansionState(SmellySwampManExpansionID, nil)
 	}
 	return gb.SaveExpansionState(SmellySwampManExpansionID, s)
@@ -165,7 +169,7 @@ func ssmTurnStart(gb *GameBoard, playerID string) []ScoringEvent {
 	if g == nil || !gb.isFeatureFinished(g) {
 		return nil
 	}
-	s.At, s.CameFrom = nil, nil
+	s.LeftFrom, s.At, s.CameFrom = s.At, nil, nil
 	s.WaitsFor = gb.previousInOrder(playerID)
 	if err := gb.saveSwampMan(s); err != nil {
 		return nil
@@ -189,11 +193,17 @@ func ssmFeaturePoints(gb *GameBoard, group *FeatureGroup, final bool, points int
 	return points
 }
 
-// SwampManInFeature reports whether the Swamp Man stands in group, so a
-// front end can say why it scored 0.
+// SwampManInFeature reports whether the Swamp Man stands in group, or stood
+// in it when it was finished, so a front end can say why it scored 0. He
+// leaves a finished city or road as the turn passes, so the answer for one
+// that EndTurn has just scored holds until he is put on the board again.
 func (gb *GameBoard) SwampManInFeature(group *FeatureGroup) bool {
 	s, err := gb.SwampMan()
-	return err == nil && s.At != nil && groupHasSpot(group, *s.At)
+	if err != nil {
+		return false
+	}
+	return s.At != nil && groupHasSpot(group, *s.At) ||
+		s.LeftFrom != nil && groupHasSpot(group, *s.LeftFrom)
 }
 
 func groupHasSpot(group *FeatureGroup, spot MeepleSpot) bool {
@@ -288,7 +298,7 @@ func (gb *GameBoard) PlaceSwampMan(playerID string, spot MeepleSpot) error {
 		return err
 	}
 	at := spot
-	s.At, s.WaitsFor, s.CameFrom = &at, "", nil
+	s.At, s.WaitsFor, s.CameFrom, s.LeftFrom = &at, "", nil, nil
 	if err := gb.saveSwampMan(s); err != nil {
 		return err
 	}

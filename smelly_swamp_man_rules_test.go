@@ -419,3 +419,41 @@ func TestAutoPlaceSwampMan(t *testing.T) {
 	_, err = b.AutoPlaceSwampMan()
 	assert.Error(t, err)
 }
+
+// SwampManInFeature still explains a 0 once EndTurn has scored the feature
+// and he has left it, after a save and reload too, until he is put back.
+func TestSwampManInFeatureAfterEndTurn(t *testing.T) {
+	b := ssmBoard(t)
+	putTile(b, Coord{0, 0}, testCityCap, "")
+	putTile(b, Coord{5, 5}, testRoadStraight, "")
+	b.Meeples = append(b.Meeples, &Meeple{PlayerID: "p2", Coord: Coord{0, 0}, ZoneIndex: 0, Active: true})
+	setSwamp(t, b, SwampManState{In: true, At: &MeepleSpot{Coord{0, 0}, 0}})
+	b.Players["p2"].TileRack = []Tile{testCityCap} // the game goes on
+
+	placeAs(t, b, "p1", Coord{0, 1}, testCityCap.ID, 180) // finishes the city
+	scored, _, err := b.EndTurn()
+	require.NoError(t, err)
+	require.Len(t, scored, 1)
+	require.Equal(t, 0, scored[0].GetPoints())
+	require.Nil(t, swamp(t, b).At, "he has left")
+
+	scoredGroup := &FeatureGroup{Type: FeatureCity, Zones: scored[0].GetFeatureZones()}
+	road := groupAt(t, b, Coord{5, 5}, 0)
+	assert.True(t, b.SwampManInFeature(scoredGroup))
+	assert.False(t, b.SwampManInFeature(road))
+
+	data, err := json.Marshal(b)
+	require.NoError(t, err)
+	var loaded GameBoard
+	require.NoError(t, json.Unmarshal(data, &loaded))
+	loaded.TileCatalog = b.TileCatalog
+	loaded.RebuildTileMap()
+	assert.True(t, loaded.SwampManInFeature(scoredGroup), "saved with the game")
+
+	placeAs(t, b, "p1", Coord{6, 5}, testRoadStraight.ID, 0)
+	require.Equal(t, PhaseSwampMan, b.Turn.Phase)
+	require.NoError(t, b.PlaceSwampMan("p1", spot(5, 5, 0)))
+	assert.False(t, b.SwampManInFeature(scoredGroup))
+	assert.True(t, b.SwampManInFeature(road))
+	assert.Nil(t, swamp(t, b).LeftFrom)
+}
