@@ -203,6 +203,8 @@ type TileMark struct {
 	Symbol TileSymbol `json:"symbol"`
 	X      float64    `json:"x"`
 	Y      float64    `json:"y"`
+	// Value is the number written on it, if it has one.
+	Value int `json:"value,omitempty"`
 }
 
 // TileMarks lists the symbols on the tile with this ID, whichever registered

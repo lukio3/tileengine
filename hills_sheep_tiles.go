@@ -122,16 +122,16 @@ var hsMarks = map[string][]TileMark{
 	"hs-hill-7": hill(45, 45),
 	"hs-hill-8": hill(68, 28),
 
-	"hs-vineyard-1": {{SymbolVineyard, 48, 20}},
-	"hs-vineyard-2": {{SymbolVineyard, 55, 22}},
-	"hs-vineyard-3": {{SymbolVineyard, 55, 25}},
-	"hs-vineyard-4": {{SymbolVineyard, 68, 35}},
-	"hs-vineyard-5": {{SymbolVineyard, 54, 20}},
-	"hs-vineyard-6": {{SymbolVineyard, 68, 78}},
+	"hs-vineyard-1": {{Symbol: SymbolVineyard, X: 48, Y: 20}},
+	"hs-vineyard-2": {{Symbol: SymbolVineyard, X: 55, Y: 22}},
+	"hs-vineyard-3": {{Symbol: SymbolVineyard, X: 55, Y: 25}},
+	"hs-vineyard-4": {{Symbol: SymbolVineyard, X: 68, Y: 35}},
+	"hs-vineyard-5": {{Symbol: SymbolVineyard, X: 54, Y: 20}},
+	"hs-vineyard-6": {{Symbol: SymbolVineyard, X: 68, Y: 78}},
 }
 
 func hill(x, y float64) []TileMark {
-	return []TileMark{{SymbolHill, x, y}, {SymbolGeese, x - 14, y - 10}}
+	return []TileMark{{Symbol: SymbolHill, X: x, Y: y}, {Symbol: SymbolGeese, X: x - 14, Y: y - 10}}
 }
 
 var hsTiles = tileSet(hsTileList)

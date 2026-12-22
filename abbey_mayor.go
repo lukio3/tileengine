@@ -379,7 +379,7 @@ func (t Tile) meetsAt(zi int) []int {
 			roads = append(roads, i)
 		case z.Type == FeatureField && slices.ContainsFunc(z.Edges, func(e EdgeSegment) bool { return e.BaseDirection() == side }):
 			beside = append(beside, i)
-		case z.Type == FeatureMonastery || z.Type == FeatureAcrobats || z.Type == FeatureCircus:
+		case z.Type == FeatureMonastery || z.Type == FeatureAcrobats || z.Type == FeatureCircus || z.Type == FeatureTower:
 			middle = true
 		}
 	}

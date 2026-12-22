@@ -13,6 +13,7 @@
 //	go run ./examples/random -players 3 -seed 7 -expansions bridges-castles-bazaars
 //	go run ./examples/random -players 3 -seed 7 -expansions count-king-robber
 //	go run ./examples/random -players 3 -seed 7 -expansions river-two
+//	go run ./examples/random -players 3 -seed 7 -expansions tower
 package main
 
 import (

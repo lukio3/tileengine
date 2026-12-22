@@ -22,7 +22,7 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 		// Validate each zone
 		for i, zone := range tile.Zones {
 			// Rule 3: Zone should have a valid feature type
-			validTypes := []Feature{FeatureCity, FeatureRoad, FeatureField, FeatureMonastery, FeatureBlank, FeatureRiver, FeatureFog, FeatureTownHall, FeatureAcrobats, FeatureCircus, FeatureGreatCity}
+			validTypes := []Feature{FeatureCity, FeatureRoad, FeatureField, FeatureMonastery, FeatureBlank, FeatureRiver, FeatureFog, FeatureTownHall, FeatureAcrobats, FeatureCircus, FeatureTower, FeatureGreatCity}
 			isValidType := false
 			for _, vt := range validTypes {
 				if zone.Type == vt {
@@ -53,7 +53,7 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 			}
 
 			// Rule 13: A site is in the middle of its tile and touches no side.
-			if (zone.Type == FeatureAcrobats || zone.Type == FeatureCircus) && (len(zone.Edges) > 0 || !zone.Center) {
+			if (zone.Type == FeatureAcrobats || zone.Type == FeatureCircus || zone.Type == FeatureTower) && (len(zone.Edges) > 0 || !zone.Center) {
 				return fmt.Errorf("catalog '%s': tile '%s' zone %d: a site for %s must be a centre zone with no edges", catalogName, tileID, i, zone.Type)
 			}
 

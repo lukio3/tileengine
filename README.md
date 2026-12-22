@@ -486,6 +486,29 @@ as the river expansion, but it forks.
   with one spring and two lakes.
 - It works with a `TileLookahead` of 1 only.
 
+**The tower expansion** (`"tower"`) is 18 tiles, 12 with a thief and 6 with the
+foundation of a tower, and 20 tower floors.
+
+- **Towers:** a foundation (a `FeatureTower` zone) goes down with one floor on it. A
+  tower reaches as many tiles as it has floors in each of the four directions, over
+  gaps too, and its own tile.
+- **Watchmen:** a player who places a tile within a tower's reach may put a meeple on
+  the tower instead of on the tile (`MoveWatchman`). An opponent's watchman there
+  goes home, for 2 points.
+- **Thieves:** as the turn of a player holding a thief's tile begins, every tower
+  without a watchman gets one more floor, up to 5, while they last. Then every
+  watchman scores what the thief is worth, 1 to 6 (`TileMarks` gives it), and goes
+  home, and the tile is played as usual.
+- **Stolen tiles:** if there is no watchman anywhere, the tile is stolen instead.
+  The player gets one of the 5 tower tiles kept beside the pile, or the next tile
+  once they are gone. The next watchmen to score also get the stolen tile's points.
+- A watchman still on his tower at the end scores 5, and the stolen tile's points.
+- It works with a `TileLookahead` of 1 only, and alongside the other expansions.
+
+`Towers` returns the expansion's saved state: the towers and their floors, and the
+stolen tile. The points come as `BonusScoringEvent`s, of kind `thieves`, `ousted`
+and `watchmen`.
+
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are
 optional hooks, run in the order the game lists its expansions:
