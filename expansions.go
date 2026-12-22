@@ -98,8 +98,10 @@ type ExpansionRules struct {
 	// meeples there, during play (final false) or at the end of the game
 	// (final true), with the points the core rules give; it returns the
 	// points to give instead. Several expansions' rules run in turn, each
-	// given the last one's answer. It must not change the board, and may be
-	// asked about the same feature more than once.
+	// given the last one's answer. A feature whose points it cuts to 0 still
+	// gets its scoring event, with 0 points, during play and at the end. It
+	// must not change the board, and may be asked about the same feature
+	// more than once.
 	FeaturePoints func(gb *GameBoard, group *FeatureGroup, final bool, points int) int
 	// MeepleStep runs each time a turn reaches its meeple step: after a
 	// tile is placed and every AfterPlace rule has run, if the turn is then
