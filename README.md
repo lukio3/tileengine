@@ -61,9 +61,9 @@ scored, final, err := b.EndTurn() // scores finished features, passes the turn o
 end-of-game scoring. `b.State` becomes `finished` and `b.Winners` is set.
 
 Read `b.Turn` for whose turn it is next: an expansion can give the same player a
-second turn in a row (`b.Turn.Extra` is then set). An expansion can also hold up a turn for a player's choice; `b.Turn.Phase` is then
-`PhaseStep`, and `ValidMoves` and `DoMove` see to it. See
-[Expansions](#expansions).
+second turn in a row (`b.Turn.Extra` is then set). It can also hold up a turn for
+a player's choice; `b.Turn.Phase` is then `PhaseStep`, and `ValidMoves` and
+`DoMove` see to it. See [Expansions](#expansions).
 
 `PlaceTileByID` takes the tile's ID and rotation and looks its shape up in the
 catalog, and it fails unless it's that player's turn. On a server, pass the ID
@@ -312,10 +312,25 @@ them with goods in a city: 9 wine, 6 grain and 5 cloth.
   what the city scores.
 - **At the end:** the player with the most tokens of a kind scores 10 points for
   it, and so does each player who ties for the most.
+- **Builder:** each player has one. Right after putting a meeple on a road or in
+  a city, they may put her beside it (`MoveBuilder`). When a later tile of theirs
+  carries that road or city on, she comes off and they take a second turn as soon
+  as this one is done, with `Turn.Extra` set. There is never a third.
+- **Pig:** each player has one, which may go down beside a farmer as it is placed
+  (`MovePig`). When anyone finishes a city with a shield, each pig scores 3 points
+  for every finished city its field touches, whoever has the most farmers there.
+  The pigs go home, and each owner in turn may take the farmer back too
+  (`MoveKeepFarmer`, `MoveTakeFarmer`). A pig scores nothing at the end.
+- The builder and the pig count for nothing when players share a feature, and go
+  home whenever the meeple beside them does.
+- It works with any tile lookahead and alongside the other expansions. With the
+  river, a builder who would bring the lake out before other players' river tiles
+  waits instead.
 
-`TradersBuilders` returns the expansion's saved state, with the tokens each
-player holds. The points come as `BonusScoringEvent`s, of kind `goods_wine`,
-`goods_grain` and `goods_cloth`.
+`TradersBuilders` returns the expansion's saved state: the tokens each player
+holds, and which meeple each builder and pig stands beside. The points come as
+`BonusScoringEvent`s, of kind `pig`, `goods_wine`, `goods_grain` and
+`goods_cloth`.
 
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are

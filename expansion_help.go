@@ -1,7 +1,9 @@
 package tileengine
 
+import "slices"
+
 // This file holds what several expansions' rules need: finding what a tile
-// finished, and giving points of their own.
+// finished or carried on, and giving points of their own.
 
 // BonusScoringEvent is points an expansion gives for something of its own,
 // such as the most of one kind of goods. Its feature type is Kind, which the
@@ -75,4 +77,38 @@ func (gb *GameBoard) reaches(g *FeatureGroup, coord Coord) bool {
 		}
 	}
 	return false
+}
+
+// featureOf is the feature m stands on.
+func (gb *GameBoard) featureOf(m *Meeple) *FeatureGroup {
+	return gb.featureAtSpot(MeepleSpot{Coord: m.Coord, ZoneIndex: m.ZoneIndex})
+}
+
+// isOn reports whether g has a zone on the tile at coord. It is false for a
+// nil g.
+func (gb *GameBoard) isOn(g *FeatureGroup, coord Coord) bool {
+	return g != nil && slices.ContainsFunc(g.Zones, func(z FeatureZoneCoord) bool { return z.Coord == coord })
+}
+
+// finishedCitiesBeside lists the finished cities a field touches.
+func (gb *GameBoard) finishedCitiesBeside(field *FeatureGroup) []*FeatureGroup {
+	if field == nil {
+		return nil
+	}
+	var cities []*FeatureGroup
+	for _, g := range gb.featuresInBoardOrder() {
+		if g.Type == FeatureCity && gb.IsCityComplete(g) {
+			cities = append(cities, g)
+		}
+	}
+	return gb.getTouchedCompletedCitiesFrom(field, cities)
+}
+
+// orderFrom is the turn order, starting with playerID.
+func (gb *GameBoard) orderFrom(playerID string) []string {
+	i := slices.Index(gb.Order, playerID)
+	if i < 0 {
+		return slices.Clone(gb.Order)
+	}
+	return append(slices.Clone(gb.Order[i:]), gb.Order[:i]...)
 }
