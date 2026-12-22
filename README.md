@@ -435,13 +435,20 @@ they last, one thing in a turn at most.
   farmer onto it. After the meeple step they score 1 point for each farmer on the
   board. He is still a farmer, but moves to no other barn.
 - When there is a castle or barn to build the turn waits in `PhaseStep`, with
-  `MoveNoBuilding` first. The bazaars on the tiles are only drawings (`TileMarks`
-  gives them): there are no auctions.
+  `MoveNoBuilding` first.
+- **Bazaars:** 8 of the tiles have one (`TileMarks` gives them). Once the turn that
+  places one has scored, the tiles everyone holds for their next turn are put up
+  for auction. Each player in turn offers one (`MoveOffer`), the others without a
+  tile bid once each or pass (`MoveBid`, `MovePass`), and the seller takes the
+  highest bid (`MoveSell`) or pays it to keep the tile (`MoveBuy`). No bazaar
+  starts another auction until all of those tiles are played.
 - It works with any tile lookahead and alongside the other expansions.
 
-`BridgesCastles` returns the expansion's saved state: the castles and barns.
+`BridgesCastles` returns the expansion's saved state: the castles and barns,
+and the auction under way.
 `BridgesLeft` counts the bridges still to be built. The points come as
-`BonusScoringEvent`s, of kind `maiden` and `barn`.
+`BonusScoringEvent`s, of kind `maiden`, `barn` and `auction` (which can
+be below 0).
 
 **The count, king and robber expansion** (`"count-king-robber"`) is 10 land tiles,
 5 of them with a shrine, and a great city of 12 tiles that stands to the left of

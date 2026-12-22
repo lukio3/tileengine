@@ -57,7 +57,7 @@
 //   - AbbeyMayorExpansion: a mayor, a messenger and a scarecrow for each player,
 //     each with a trick of his own, and a town hall that fits anywhere.
 //   - BridgesCastlesExpansion: bridges that carry a road across a tile, castles
-//     on small cities and barns where four fields meet.
+//     on small cities, barns where four fields meet and auctions for tiles.
 //   - CountKingExpansion: a great city where meeples wait for the right moment,
 //     shrines that contend with monasteries, and rewards for the largest city
 //     and the longest road.
