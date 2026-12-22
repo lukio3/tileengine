@@ -120,6 +120,11 @@ func (gb *GameBoard) usesSmellySwampMan() bool {
 	return false
 }
 
+// isFogTile reports whether t is a fog tile.
+func (t Tile) isFogTile() bool {
+	return t.fitsAll() && t.Zones[0].Type == FeatureFog
+}
+
 // ssmAfterPlace brings the Swamp Man in when the first fog tile is placed.
 func ssmAfterPlace(gb *GameBoard, _ Coord, tile Tile) error {
 	if !tile.isFogTile() {

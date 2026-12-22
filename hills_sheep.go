@@ -74,7 +74,7 @@ var hillsSheepExpansion = &Expansion{
 	Version: HillsSheepVersion,
 	Tiles:   hsTiles,
 	Marks:   hsMarks,
-	Pieces: []PieceKind{{ID: Shepherd, PerPlayer: 1, Weight: 0, Joins: true, Features: []Feature{FeatureField},
+	Pieces: []PieceKind{{ID: Shepherd, PerPlayer: 1, Bystander: true, Joins: true, Features: []Feature{FeatureField},
 		Check: func(_ *GameBoard, _ string, field *FeatureGroup) error {
 			if len(shepherdsIn(field)) > 0 {
 				return fmt.Errorf("there is a shepherd in that field already")

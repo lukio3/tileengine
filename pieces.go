@@ -26,10 +26,12 @@ type PieceKind struct {
 	// PerPlayer is how many each player starts with, from 1.
 	PerPlayer int
 	// Weight is how many ordinary meeples one counts as when working out
-	// who has the most in a feature. It doesn't change the points. With 0 it
-	// never earns its owner a share by itself, but its feature counts as
-	// occupied all the same.
+	// who has the most in a feature. It doesn't change the points. With 0 its
+	// owner scores only when nobody there has more.
 	Weight int
+	// Bystander makes a kind take no part in scoring the feature it stands
+	// on, though the feature counts as occupied all the same.
+	Bystander bool
 	// Strength, if set, gives the strength of one piece in place of Weight,
 	// for a kind whose strength can change.
 	Strength func(gb *GameBoard, m *Meeple) int
@@ -124,9 +126,13 @@ func (gb *GameBoard) extraMeeples() int {
 func (gb *GameBoard) meepleStrength(group *FeatureGroup) map[string]int {
 	strength := map[string]int{}
 	for _, m := range group.Meeples {
-		if m.Active {
-			strength[m.PlayerID] += gb.strengthOf(m)
+		if !m.Active {
+			continue
 		}
+		if k, ok := gb.pieceKind(m.Type); ok && k.Bystander {
+			continue
+		}
+		strength[m.PlayerID] += gb.strengthOf(m)
 	}
 	return strength
 }

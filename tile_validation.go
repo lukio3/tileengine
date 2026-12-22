@@ -22,7 +22,7 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 		// Validate each zone
 		for i, zone := range tile.Zones {
 			// Rule 3: Zone should have a valid feature type
-			validTypes := []Feature{FeatureCity, FeatureRoad, FeatureField, FeatureMonastery, FeatureBlank, FeatureRiver, FeatureFog, FeatureAcrobats, FeatureCircus}
+			validTypes := []Feature{FeatureCity, FeatureRoad, FeatureField, FeatureMonastery, FeatureBlank, FeatureRiver, FeatureFog, FeatureTownHall, FeatureAcrobats, FeatureCircus}
 			isValidType := false
 			for _, vt := range validTypes {
 				if zone.Type == vt {
@@ -42,10 +42,11 @@ func ValidateTileCatalog(catalog map[string]Tile, catalogName string) error {
 				}
 			}
 
-			// Rule 11: Fog covers the whole tile: it is the tile's only
-			// zone and touches all four sides along their full length.
-			if zone.Type == FeatureFog {
-				if err := validateFogZone(tile); err != nil {
+			// Rule 11: Fog, or a town hall, covers the whole tile: it is the
+			// tile's only zone and touches all four sides along their full
+			// length.
+			if zone.Type.closesSides() {
+				if err := validateWholeTile(tile); err != nil {
 					return fmt.Errorf("catalog '%s': tile '%s' zone %d: %v", catalogName, tileID, i, err)
 				}
 			}
@@ -199,21 +200,22 @@ func validateRiverZone(zone FeatureZone) error {
 	return nil
 }
 
-func validateFogZone(tile Tile) error {
+func validateWholeTile(tile Tile) error {
+	what := tile.Zones[0].Type
 	if len(tile.Zones) != 1 {
-		return fmt.Errorf("fog must be a tile's only zone")
+		return fmt.Errorf("%s must be a tile's only zone", what)
 	}
 	zone := tile.Zones[0]
 	if zone.Center || zone.Bonus != nil {
-		return fmt.Errorf("fog can't be a centre zone or carry a bonus")
+		return fmt.Errorf("%s can't be a centre zone or carry a bonus", what)
 	}
 	want := map[EdgeSegment]bool{NorthFull: true, EastFull: true, SouthFull: true, WestFull: true}
 	if len(zone.Edges) != len(want) {
-		return fmt.Errorf("fog must touch all four sides along their full length")
+		return fmt.Errorf("%s must touch all four sides along their full length", what)
 	}
 	for _, seg := range zone.Edges {
 		if !want[seg] {
-			return fmt.Errorf("fog must touch all four sides along their full length, not %s", seg)
+			return fmt.Errorf("%s must touch all four sides along their full length, not %s", what, seg)
 		}
 		delete(want, seg)
 	}

@@ -153,9 +153,16 @@ type ExpansionRules struct {
 	// that step, as PlaceMeeple does. Check everything that can fail before
 	// changing anything.
 	Do func(gb *GameBoard, m Move) ([]ScoringEvent, error)
+	// Holds says whether playerID still has a tile of this expansion's own to
+	// place, one that never goes in a rack. Such a player keeps getting turns
+	// once the draw pile and their rack are empty, and the game goes on until
+	// no one holds one. With an empty rack the turn waits in PhasePlace for
+	// one of the expansion's Moves, so say true only while there is one to
+	// make. It must not change the board.
+	Holds func(gb *GameBoard, playerID string) bool
 	// ExtraTurn is asked once a turn's scoring is done, before play passes.
 	// If any expansion says true, the same player takes a second turn at
-	// once, as long as they have a tile: tile, meeple step and scoring, with
+	// once, as long as they have a tile to place: tile, meeple step and scoring, with
 	// Turn.Extra set. It isn't asked again after that one, so there is never
 	// a third, and TurnStart rules don't run for it. It may change the
 	// expansion's own state, and every expansion is asked each time.
@@ -477,6 +484,42 @@ func (gb *GameBoard) nextTile() (Tile, bool) {
 		}
 	}
 	return Tile{}, false
+}
+
+// hasTile reports whether playerID has a tile to place: in their rack, or
+// one an expansion says they hold.
+func (gb *GameBoard) hasTile(playerID string) bool {
+	if p := gb.Players[playerID]; p == nil {
+		return false
+	} else if len(p.TileRack) > 0 {
+		return true
+	}
+	for _, r := range gb.actingRules() {
+		if r.Holds != nil && r.Holds(gb, playerID) {
+			return true
+		}
+	}
+	return false
+}
+
+// noTilesLeft reports whether no player has a tile left to place.
+func (gb *GameBoard) noTilesLeft() bool {
+	for id := range gb.Players {
+		if gb.hasTile(id) {
+			return false
+		}
+	}
+	return true
+}
+
+// placeOwnTile is for a move of an expansion's that places a tile of its own
+// as the turn's tile, in the place phase, instead of one from the rack. The
+// tile must fit. The turn then goes on as after any other tile.
+func (gb *GameBoard) placeOwnTile(coord Coord, tile Tile) error {
+	if err := gb.CanPlaceTileAt(coord, tile); err != nil {
+		return err
+	}
+	return gb.layTile(coord, tile, nil, gb.snapshotPlace(nil))
 }
 
 // placeSnapshot is what PlaceTile puts back if an AfterPlace rule fails.

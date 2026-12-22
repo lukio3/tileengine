@@ -62,16 +62,24 @@ func TestAKindWithRulesOfItsOwn(t *testing.T) {
 	assert.Equal(t, map[string]int{"p1": 1, "p2": 1}, b.meepleStrength(g))
 }
 
-// A feature with only a piece of no strength in it scores for no one, and
-// the piece goes home.
+// A piece of no strength scores its feature only while no one else has more.
 func TestAKindWithNoStrength(t *testing.T) {
 	b := startedWith(t, "test-guest")
 	putTile(b, Coord{0, 0}, testCityCap, "")
 	putTile(b, Coord{0, 1}, testCityCap.Rotated(180), "")
 	m := b.putPiece("p1", "guest", Coord{0, 0}, 0)
-	assert.Empty(t, b.ScoreCompletedFeatures())
+	require.Len(t, b.ScoreCompletedFeatures(), 1)
+	assert.Equal(t, 4, b.Players["p1"].InGameScore)
 	assert.False(t, m.Active)
 	assert.Equal(t, 1, b.Players["p1"].Supply["guest"])
+
+	putTile(b, Coord{3, 0}, testCityCap, "")
+	putTile(b, Coord{3, 1}, testCityCap.Rotated(180), "")
+	b.putPiece("p1", "guest", Coord{3, 0}, 0)
+	b.putPiece("p2", OrdinaryMeeple, Coord{3, 1}, 0)
+	events := b.ScoreCompletedFeatures()
+	require.Len(t, events, 1)
+	assert.Equal(t, "p2", events[0].GetPlayerID())
 }
 
 func TestTieBreak(t *testing.T) {

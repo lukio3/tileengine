@@ -25,6 +25,10 @@ const (
 	// the whole tile. It never joins a feature, takes no meeple and scores
 	// nothing; a city or road side that touches it counts as closed.
 	FeatureFog = "fog"
+	// FeatureTownHall is a tile a player puts down from their own supply in
+	// the abbey and mayor expansion. It closes every side it touches the same
+	// way fog does.
+	FeatureTownHall = "townhall"
 	// FeatureAcrobats and FeatureCircus are the sites of the big top
 	// expansion, in the middle of a tile. Roads end at them. Only the
 	// expansion's own moves put a meeple on one (see BigTopExpansion).
@@ -558,7 +562,9 @@ type Tile struct {
 	Zones    []FeatureZone `json:"zones"`
 	Rotation int           `json:"rotation"`
 	Bonus    BonusType     `json:"bonus"`
-	Count    int           `json:"-"`
+	// Count is how many of it are in the draw pile. 0 means 1, and a negative
+	// count means none: an expansion's rules put it into play themselves.
+	Count int `json:"-"`
 }
 
 type PlacedTile struct {
@@ -891,7 +897,7 @@ func (gb *GameBoard) featuresInBoardOrder() []*FeatureGroup {
 
 // majorityOwners lists the players with the most meeples in meepleCounts
 // (see meepleStrength), in turn order, so tied owners are always scored in
-// the same order. It is empty when no one has any strength there.
+// the same order.
 func (gb *GameBoard) majorityOwners(meepleCounts map[string]int) []string {
 	max := 0
 	for _, count := range meepleCounts {
@@ -899,13 +905,10 @@ func (gb *GameBoard) majorityOwners(meepleCounts map[string]int) []string {
 			max = count
 		}
 	}
-	if max == 0 {
-		return nil
-	}
 	var owners []string
 	listed := make(map[string]bool, len(meepleCounts))
 	for _, playerID := range gb.Order {
-		if meepleCounts[playerID] == max {
+		if count, there := meepleCounts[playerID]; there && count == max {
 			owners = append(owners, playerID)
 			listed[playerID] = true
 		}
@@ -1116,7 +1119,7 @@ func newDrawPile(catalog map[string]Tile) []string {
 	pile := make([]string, 0, len(ids))
 	for _, id := range ids {
 		count := catalog[id].Count
-		if count <= 0 {
+		if count == 0 {
 			count = 1
 		}
 		for i := 0; i < count; i++ {
@@ -1420,7 +1423,7 @@ func (gb *GameBoard) fitsAt(coord Coord, tile Tile) error {
 			ours = &p
 		}
 		theirs := neighborTile.Tile.sideProfile(oppositeSide(dir))
-		if ours[sideIndex(dir)] != theirs && !ours[sideIndex(dir)].isFog() && !theirs.isFog() {
+		if ours[sideIndex(dir)] != theirs && !ours[sideIndex(dir)].fitsAll() && !theirs.fitsAll() {
 			return fmt.Errorf("edge segment mismatch at %v", dir)
 		}
 	}
@@ -1442,21 +1445,26 @@ type sideProfile struct {
 	types    [3]Feature
 }
 
-// isFog reports whether a side is a fog side, which matches any side.
-func (p sideProfile) isFog() bool {
-	return p.full && p.fullType == FeatureFog
+// closesSides reports whether a zone of this type matches any side it
+// touches and closes the city or road there, as fog and town halls do.
+func (f Feature) closesSides() bool {
+	return f == FeatureFog || f == FeatureTownHall
 }
 
-// isFogTile reports whether every side of t is fog.
-func (t Tile) isFogTile() bool {
-	return len(t.Zones) == 1 && t.Zones[0].Type == FeatureFog
+// fitsAll reports whether a side matches any side.
+func (p sideProfile) fitsAll() bool {
+	return p.full && p.fullType.closesSides()
 }
 
-// closedByFog reports whether neighbor, the tile next to ours in
-// direction d, shows a fog side towards us, so a city or road edge of ours
-// there counts as closed.
-func (gb *GameBoard) closedByFog(neighbor PlacedTile, d Direction) bool {
-	return neighbor.Tile.sideProfile(oppositeSide(d)).isFog()
+// fitsAll reports whether every side of t matches any side.
+func (t Tile) fitsAll() bool {
+	return len(t.Zones) == 1 && t.Zones[0].Type.closesSides()
+}
+
+// closedBy reports whether neighbor, the tile next to ours in direction d,
+// closes a city or road edge of ours there.
+func (gb *GameBoard) closedBy(neighbor PlacedTile, d Direction) bool {
+	return neighbor.Tile.sideProfile(oppositeSide(d)).fitsAll()
 }
 
 func sideIndex(d Direction) int {
@@ -1665,7 +1673,7 @@ func (gb *GameBoard) canClaim(playerID string, kind PieceKind, coord Coord, zone
 // type: it isn't a feature a player can claim.
 func (f Feature) closedToMeeples() bool {
 	switch f {
-	case FeatureRiver, FeatureFog, FeatureAcrobats, FeatureCircus:
+	case FeatureRiver, FeatureFog, FeatureTownHall, FeatureAcrobats, FeatureCircus:
 		return true
 	}
 	return false
@@ -1686,6 +1694,8 @@ func (gb *GameBoard) AreAllTileRacksEmpty() bool {
 // player holding several tiles (see GameConfig.TileLookahead) can still have
 // some when others have none left. A player with no tile draws first if the
 // pile has any, which it can only when an expansion has put tiles back in it.
+// One who still holds a tile of an expansion's (see ExpansionRules.Holds)
+// isn't skipped.
 func (gb *GameBoard) passPlay() {
 	next := (gb.Index + 1) % len(gb.Order)
 	if gb.State == GameStatePlaying {
@@ -1698,7 +1708,7 @@ func (gb *GameBoard) passPlay() {
 			if len(p.TileRack) == 0 {
 				gb.FillPlayerTileRack(gb.Order[at])
 			}
-			if len(p.TileRack) > 0 {
+			if gb.hasTile(p.ID) {
 				next = at
 				break
 			}
@@ -1734,8 +1744,8 @@ func (gb *GameBoard) AdvanceTurn() []ScoringEvent {
 	case PhaseScore:
 		gb.Turn.Phase = PhaseEnd
 	case PhaseEnd:
-		// Check if game should end when all players' tile racks are empty
-		if gb.State == GameStatePlaying && gb.AreAllTileRacksEmpty() {
+		// The game ends when no one has a tile left to place
+		if gb.State == GameStatePlaying && gb.noTilesLeft() {
 			return gb.EndGame() // Return end-game scoring events
 		}
 
@@ -1808,6 +1818,13 @@ func (gb *GameBoard) PlaceTile(coord Coord, tile Tile) error {
 	if snap == nil {
 		snap = gb.snapshotPlace(nil)
 	}
+	return gb.layTile(coord, tile, player, snap)
+}
+
+// layTile puts the turn's tile on the board and moves the turn on to the
+// meeple step, once everything is checked. player is whoever's rack it came
+// from, if any.
+func (gb *GameBoard) layTile(coord Coord, tile Tile, player *Player, snap *placeSnapshot) error {
 	placed := PlacedTile{Coord: coord, Tile: tile, PlacedBy: gb.Turn.PlayerID}
 	gb.tileMap[coord] = placed
 	gb.Tiles = append(gb.Tiles, placed)
@@ -1960,7 +1977,7 @@ func (gb *GameBoard) DiscardUnplayableTile(playerID string, tileID string) (scor
 	if err := gb.discardTile(playerID, tileID); err != nil {
 		return nil, nil, err
 	}
-	if len(gb.Players[playerID].TileRack) > 0 {
+	if gb.hasTile(playerID) {
 		if gb.hasStep() {
 			gb.ValidPlacements = nil
 			scored = gb.startPlacing(0) // as for a tile just drawn
@@ -2327,8 +2344,8 @@ func (gb *GameBoard) IsCityComplete(group *FeatureGroup) bool {
 			if !exists {
 				return false // open edge
 			}
-			if gb.closedByFog(neighborTile, segment.BaseDirection()) {
-				continue // fog closes the city here
+			if gb.closedBy(neighborTile, segment.BaseDirection()) {
+				continue // fog, or a town hall, closes the city here
 			}
 
 			connected := false
@@ -2379,8 +2396,8 @@ func (gb *GameBoard) IsRoadComplete(group *FeatureGroup) bool {
 				roadEndpoints++
 				continue
 			}
-			if gb.closedByFog(neighborTile, segment.BaseDirection()) {
-				continue // fog closes the road here
+			if gb.closedBy(neighborTile, segment.BaseDirection()) {
+				continue // fog, or a town hall, closes the road here
 			}
 
 			// Check if the neighboring tile has a road connecting back
@@ -2466,7 +2483,7 @@ func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
 		// Determine majority ownership
 		meepleCounts := gb.meepleStrength(group)
 
-		if len(meepleCounts) == 0 {
+		if len(group.Meeples) == 0 {
 			continue // no meeples → no one scores
 		}
 
@@ -2987,8 +3004,8 @@ func (gb *GameBoard) GetValidPlacementsForTile(tile Tile) []ValidPlacement {
 
 	// Work out each rotation once, not once per position.
 	rotations := [4]int{0, 90, 180, 270}
-	if tile.isFogTile() {
-		// Every rotation of a fog tile is the same move: list it once.
+	if tile.fitsAll() {
+		// Every rotation of a tile like this is the same move: list it once.
 		validPlacements = make([]ValidPlacement, 0, len(emptyPositions))
 		for _, coord := range emptyPositions {
 			if gb.canPlace(coord, tile) == nil {
