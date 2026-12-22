@@ -30,7 +30,7 @@ go get github.com/lukio3/tileengine
 - **Turns:** turn order, tile racks with optional lookahead (see more than one
   tile ahead), draw pile, end of game.
 - **Expansions:** extra tiles and rules a game can switch on, including the
-  river expansion and the princess and dragon expansion. See
+  river expansion, the princess and dragon expansion and the Smelly Swamp Man. See
   [Expansions](#expansions).
 
 The feature names are only names. Call them whatever your game is about, and
@@ -171,7 +171,7 @@ cfg.Expansions = []tileengine.ExpansionRef{tileengine.RiverExpansion().Ref()}
 b, err := tileengine.NewGame("ada", cfg) // error if an expansion isn't registered
 ```
 
-Two expansions come built in.
+Three expansions come built in.
 
 **The river expansion** (`"river"`) is 12 tiles that are laid before any
 other.
@@ -227,6 +227,43 @@ moves open now as `validDragonMoves`, `validFairyMoves` and
 `validPrincessRemovals` (the board's `DragonMoves`, `FairyMoves` and
 `PrincessRemovals`), so a client needn't work them out.
 
+**The Smelly Swamp Man** (`"smelly-swamp-man"`) is 2 fog tiles and the Swamp Man, a
+figure that belongs to nobody.
+
+- **Fog tiles:** a fog tile's sides match anything, so it fits in any empty
+  space beside the board (its legal moves list rotation 0 only). A city or
+  road side that touches fog is closed, so fog can finish a city or road,
+  which scores for its other tiles only. Fog never joins a feature, no meeple
+  can go on it, and beside a monastery it fills the gap but scores nothing
+  (`FogMonasteryPoints`). Fog is a core feature type, `FeatureFog`.
+- **Bringing him in:** the first fog tile played brings the Swamp Man in. The
+  turn goes to `PhaseSwampMan`, and the player who played it puts him on any
+  open city or road with `PlaceSwampMan` (`ValidSwampManSpots` lists the
+  choices); then the meeple step follows as usual. With no open city or road,
+  he waits, and comes in the next time that player reaches a meeple step. The
+  second fog tile does nothing extra.
+- **Away players:** `EndTurn` waits until he is placed. A server passing the
+  turn of a player who is away calls `AutoPlaceSwampMan` first, which puts him
+  on the first valid spot.
+- **Zero:** a city or road with him in it scores 0 for everyone, when it is
+  finished and at the end of the game (`SwampManInFeature` says why). He never
+  counts as anyone's meeple, and players may still put meeples where he is.
+- **Moving him:** a player with a meeple in his open city or road may move
+  him to another open city or road instead of placing a meeple
+  (`MoveSwampMan`, `ValidSwampManMoves`), but never straight back to the one
+  he was just moved out of. A city or road finished this turn can't be
+  escaped.
+- **Staying:** when his city or road is finished, he leaves the board and the
+  player who finished it puts him back in at their next meeple step.
+- It works with any tile lookahead, alongside the river and the princess and
+  dragon. A front end that checks placements itself must treat a fog side as
+  matching anything; `SegmentsOnDirection` doesn't.
+
+`SwampMan` returns the expansion's saved state: whether he is in, his zone,
+who he is waiting for and where he was just moved from. `GameStateResponse`
+carries his choices open now as `validSwampManSpots` and `validSwampManMoves`
+(the board's `SwampManSpots` and `SwampManMoves`).
+
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are
 optional hooks, run in the order the game lists its expansions:
@@ -241,12 +278,18 @@ optional hooks, run in the order the game lists its expansions:
 | `AfterPlace` | once a placed tile is down, in the meeple phase | yes |
 | `TurnStart` | as play passes to the next player | yes |
 | `FeatureScored` | for each scored feature, before its meeples go home | yes |
+| `FeaturePoints` | just before a city, road or monastery's points are given; returns the points | no |
+| `MeepleStep` | each time a turn reaches its meeple step; can add a step first | yes |
 
 When `MeepleTiles` opens up other tiles, `GetValidMeepleSpotsForPlayer` (and
 the board's `validMeepleSpots`) lists every legal spot as a coordinate and
 zone; a meeple there may not go on a finished feature.
 `GetValidMeeplePlacementsForPlayer` still lists the zones on the tile just
 placed, as before.
+
+An expansion that gives a turn a step of its own before the meeple step
+calls `ReachMeepleStep` when it hands the turn back, so other expansions'
+`MeepleStep` rules run then.
 
 Points that `TurnStart` gives come back at the end of `EndTurn`'s scored
 list; `FeatureScored`'s follow the feature they belong to.
