@@ -54,6 +54,8 @@
 //     wolf comes, hills that break ties and vineyards for monasteries.
 //   - BigTopExpansion: a big top that scores the meeples round it whenever it
 //     moves on, pyramids of acrobats and a ringmistress for each player.
+//   - AbbeyMayorExpansion: a mayor, a messenger and a scarecrow for each player,
+//     each with a trick of his own, and a town hall that fits anywhere.
 //
 // CatalogFor returns the tiles a game is played with, the catalog plus its
 // expansions; set GameBoard.TileCatalog from it after loading a saved game,

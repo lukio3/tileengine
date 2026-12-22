@@ -101,6 +101,8 @@ type BonusType string
 const (
 	BonusNone   BonusType = ""
 	BonusShield BonusType = "shield" // on a city: scores extra, by the core rules
+	// BonusTwoShields is two shields on one city.
+	BonusTwoShields BonusType = "two_shields"
 	// BonusInn marks a road with an inn beside it, and BonusCathedral a
 	// city with a cathedral. The core rules only carry them: what they
 	// score is up to the expansion whose tiles have them. An inn beside
@@ -2442,8 +2444,13 @@ func (gb *GameBoard) countShields(group *FeatureGroup) int {
 			continue
 		}
 		zone := placedTile.Tile.Zones[zoneCoord.ZoneIndex]
-		if zone.Bonus != nil && zone.Bonus.Type == BonusShield {
-			shieldCount++
+		if zone.Bonus != nil {
+			switch zone.Bonus.Type {
+			case BonusShield:
+				shieldCount++
+			case BonusTwoShields:
+				shieldCount += 2
+			}
 		}
 	}
 	return shieldCount

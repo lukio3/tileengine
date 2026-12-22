@@ -386,6 +386,34 @@ meeples.
 so far. The points come as `BonusScoringEvent`s, of kind `show`, `acrobats` and
 `ringmistress`.
 
+**The abbey and mayor expansion** (`"abbey-mayor"`) is 12 land tiles, and a
+mayor, a messenger, a scarecrow and a town hall tile for each player. The three
+pieces are in `Player.Supply` and go down with `PlacePiece`, instead of a meeple.
+
+- **Mayor:** goes in any city, even one that is taken. He has a strength of 0, so
+  he scores only where nobody has a meeple. When a tile surrounds his tile on all
+  four sides, his owner may swap one opponent's ordinary meeple in the city for one
+  of their own (`MoveFavor`). He goes home either way.
+- **Scarecrow:** goes in any field in the same way, with a strength of 0 while he
+  stands. When a tile surrounds his on all four sides his owner may lay him down,
+  which makes him a farmer (`MoveLieDown`), swap him for an ordinary meeple
+  (`MoveFarmer`) or take him back (`MoveScarecrowHome`).
+- **Messenger:** a meeple for roads. When his road has scored he may ride on
+  (`MoveRide`) to an unfinished road that ends at the same junction, or into the
+  unfinished city at the road's end, taken or not.
+- **Town hall:** `MoveTownHall` puts it down as the turn's tile, instead of one
+  from the rack, next to any tile and whatever that shows. It closes the roads and
+  cities it touches, as fog does, and takes no meeple. It fills a monastery's
+  square but earns nothing there, and sends the mayors on the four tiles beside it
+  home at once. The game goes on until every player has placed theirs, so a turn
+  can start with an empty rack: then make this move.
+- The choices come as `Move`s in `PhaseStep`, and may be another player's than the
+  one whose turn it is: `Move.PlayerID` says whose. It works with any tile
+  lookahead and alongside the other expansions.
+
+`AbbeyMayor` returns the expansion's saved state: who has placed their town hall,
+which scarecrows lie down, and the messengers about to ride.
+
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are
 optional hooks, run in the order the game lists its expansions:

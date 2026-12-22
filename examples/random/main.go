@@ -9,6 +9,7 @@
 //	go run ./examples/random -players 3 -seed 7 -expansions traders-builders
 //	go run ./examples/random -players 3 -seed 7 -expansions hills-sheep
 //	go run ./examples/random -players 3 -seed 7 -expansions big-top
+//	go run ./examples/random -players 3 -seed 7 -expansions abbey-mayor
 package main
 
 import (
@@ -65,7 +66,15 @@ func main() {
 			continue
 		}
 		pid := b.Turn.PlayerID
-		held := b.Players[pid].TileRack[0].ID
+		// An expansion may have something else to do with the turn. With no
+		// tile left in the rack, that is all there is.
+		rack := b.Players[pid].TileRack
+		if moves := b.ValidMoves(); len(moves) > 0 && (len(rack) == 0 || rng.Intn(20) == 0) {
+			_, _, err := b.DoMove(moves[rng.Intn(len(moves))])
+			must(err)
+			continue
+		}
+		held := rack[0].ID
 		options := b.GetValidPlacementsForPlayer()[held]
 		if len(options) == 0 {
 			_, _, err := b.DiscardUnplayableTile(pid, held) // fits nowhere: swap it, or pass if the bag is empty
@@ -149,7 +158,7 @@ func finishTurn(b *tileengine.GameBoard, rng *rand.Rand) {
 // + road, . field. With the princess and dragon expansion, D marks the
 // dragon, F the fairy and V a volcano. With the Smelly Swamp Man, S marks his
 // tile and # a fog tile. With inns and cathedrals, I marks a tile with an inn
-// and K one with a cathedral.
+// and K one with a cathedral. T is a town hall.
 func printBoard(b *tileengine.GameBoard) {
 	state, err := b.PrincessDragon()
 	must(err)
@@ -200,6 +209,8 @@ func symbol(t tileengine.Tile, ok bool) string {
 		}
 	}
 	switch {
+	case has[tileengine.FeatureTownHall]:
+		return "T"
 	case marked[tileengine.BonusCathedral]:
 		return "K"
 	case marked[tileengine.BonusInn]:
