@@ -240,6 +240,9 @@ figure that belongs to nobody.
   choices); then the meeple step follows as usual. With no open city or road,
   he waits, and comes in the next time that player reaches a meeple step. The
   second fog tile does nothing extra.
+- **Away players:** `EndTurn` waits until he is placed. A server passing the
+  turn of a player who is away calls `AutoPlaceSwampMan` first, which puts him
+  on the first valid spot.
 - **Zero:** a city or road with him in it scores 0 for everyone, when it is
   finished and at the end of the game (`SwampManInFeature` says why). He never
   counts as anyone's meeple, and players may still put meeples where he is.
