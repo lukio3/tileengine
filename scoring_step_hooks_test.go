@@ -18,6 +18,16 @@ func init() {
 			return points
 		}},
 	})
+	// Takes away all the points of cities, during play and at the end.
+	RegisterExpansion(&Expansion{ID: "test-zero-city", Version: 1,
+		Tiles: map[string]Tile{"zero-city": testExtraTile("zero-city")},
+		Rules: ExpansionRules{FeaturePoints: func(gb *GameBoard, g *FeatureGroup, final bool, points int) int {
+			if g.Type == FeatureCity {
+				return 0
+			}
+			return points
+		}},
+	})
 	// Counts each meeple step it is told about.
 	RegisterExpansion(&Expansion{ID: "test-meeple-step", Version: 1,
 		Tiles: map[string]Tile{"meeple-step": testExtraTile("meeple-step")},
@@ -67,6 +77,27 @@ func TestFeaturePointsChangesFinalScore(t *testing.T) {
 	b.ScoreIncompleteFeatures()
 	assert.Equal(t, 2, b.Players["p1"].TotalScore, "open city: 1 point doubled")
 	assert.Equal(t, 1, b.Players["p2"].TotalScore, "roads are left alone")
+}
+
+// A feature an expansion cuts to 0 is still listed in the final scoring, with
+// 0 points for each player who would have scored; one worth nothing anyway
+// (a field with no finished city) is still left out.
+func TestFeaturePointsZeroIsListedInFinalScore(t *testing.T) {
+	b := fogBoardWith(t, "test-zero-city")
+	putTile(b, Coord{0, 0}, testCityTube, "")
+	putTile(b, Coord{0, 1}, testCityTube, "")
+	b.Meeples = append(b.Meeples,
+		&Meeple{PlayerID: "p1", Coord: Coord{0, 0}, ZoneIndex: 0, Active: true},
+		&Meeple{PlayerID: "p2", Coord: Coord{0, 1}, ZoneIndex: 0, Active: true},
+		&Meeple{PlayerID: "p1", Coord: Coord{0, 0}, ZoneIndex: 1, Active: true})
+	events := b.ScoreIncompleteFeatures()
+	require.Len(t, events, 2, "one for each owner of the city, none for the field")
+	for i, id := range []string{"p1", "p2"} {
+		assert.Equal(t, "incomplete_city", events[i].GetFeatureType())
+		assert.Equal(t, id, events[i].GetPlayerID())
+		assert.Equal(t, 0, events[i].GetPoints())
+		assert.Equal(t, 0, b.Players[id].TotalScore)
+	}
 }
 
 func TestFeaturePointsIsAskedTheSameTwice(t *testing.T) {

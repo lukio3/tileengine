@@ -66,10 +66,12 @@ of the signed-in player, never one sent by the client. (The older
 calling.)
 
 If the tile in hand fits nowhere, `DiscardUnplayableTile(pid, held)` swaps it
-for the next one in the bag. When the bag is empty the turn passes instead, and
-if that was the last tile in play the game ends and the end-of-game scoring is
-returned. Like `EndTurn` it returns `scored, final, err`: `scored` holds any
-points an expansion gives as the next player's turn begins.
+for the next one in the bag. When the bag is empty and that was the player's
+last tile, the turn passes instead, and if it was the last tile in play the game
+ends and the end-of-game scoring is returned. A player with no tiles left is
+skipped while others still hold some. Like `EndTurn` it returns
+`scored, final, err`: `scored` holds any points an expansion gives as the next
+player's turn begins.
 
 Send players `GameStateResponse()`, not the board itself: it leaves out the
 draw pile, so no one can read the order the tiles will come in, and gives

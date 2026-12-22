@@ -389,3 +389,94 @@ func TestSwampManCantGoStraightBack(t *testing.T) {
 	require.NoError(t, b.PlaceSwampMan("p1", spot(5, 5, 0)))
 	assert.Nil(t, swamp(t, b).CameFrom)
 }
+
+// A server can pass the turn of a player who is away in the Swamp Man's step.
+func TestAutoPlaceSwampMan(t *testing.T) {
+	b := ssmBoard(t)
+	putTile(b, Coord{0, 0}, testCityCap, "")
+	putTile(b, Coord{0, -1}, testRoadStraight, "")
+	_, err := b.AutoPlaceSwampMan()
+	assert.Error(t, err, "not in his step")
+	assert.Nil(t, swamp(t, b).At)
+
+	placeAs(t, b, "p1", Coord{1, 0}, testFog.ID, 0)
+	require.Equal(t, PhaseSwampMan, b.Turn.Phase)
+	_, _, err = b.EndTurn()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Swamp Man")
+	assert.NotContains(t, err.Error(), "place a tile first")
+
+	want := b.ValidSwampManSpots()[0]
+	got, err := b.AutoPlaceSwampMan()
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	assert.Equal(t, want, *swamp(t, b).At)
+	assert.Equal(t, PhaseMeeple, b.Turn.Phase)
+	_, _, err = b.EndTurn()
+	assert.NoError(t, err, "the turn can pass now")
+
+	b.State = GameStateFinished
+	_, err = b.AutoPlaceSwampMan()
+	assert.Error(t, err)
+}
+
+// SwampManInFeature still explains a 0 once EndTurn has scored the feature
+// and he has left it, after a save and reload too, until he is put back.
+func TestSwampManInFeatureAfterEndTurn(t *testing.T) {
+	b := ssmBoard(t)
+	putTile(b, Coord{0, 0}, testCityCap, "")
+	putTile(b, Coord{5, 5}, testRoadStraight, "")
+	b.Meeples = append(b.Meeples, &Meeple{PlayerID: "p2", Coord: Coord{0, 0}, ZoneIndex: 0, Active: true})
+	setSwamp(t, b, SwampManState{In: true, At: &MeepleSpot{Coord{0, 0}, 0}})
+	b.Players["p2"].TileRack = []Tile{testCityCap} // the game goes on
+
+	placeAs(t, b, "p1", Coord{0, 1}, testCityCap.ID, 180) // finishes the city
+	scored, _, err := b.EndTurn()
+	require.NoError(t, err)
+	require.Len(t, scored, 1)
+	require.Equal(t, 0, scored[0].GetPoints())
+	require.Nil(t, swamp(t, b).At, "he has left")
+
+	scoredGroup := &FeatureGroup{Type: FeatureCity, Zones: scored[0].GetFeatureZones()}
+	road := groupAt(t, b, Coord{5, 5}, 0)
+	assert.True(t, b.SwampManInFeature(scoredGroup))
+	assert.False(t, b.SwampManInFeature(road))
+
+	data, err := json.Marshal(b)
+	require.NoError(t, err)
+	var loaded GameBoard
+	require.NoError(t, json.Unmarshal(data, &loaded))
+	loaded.TileCatalog = b.TileCatalog
+	loaded.RebuildTileMap()
+	assert.True(t, loaded.SwampManInFeature(scoredGroup), "saved with the game")
+
+	placeAs(t, b, "p1", Coord{6, 5}, testRoadStraight.ID, 0)
+	require.Equal(t, PhaseSwampMan, b.Turn.Phase)
+	require.NoError(t, b.PlaceSwampMan("p1", spot(5, 5, 0)))
+	assert.False(t, b.SwampManInFeature(scoredGroup))
+	assert.True(t, b.SwampManInFeature(road))
+	assert.Nil(t, swamp(t, b).LeftFrom)
+}
+
+// Another expansion's MeepleStep rule runs once he is placed, whichever
+// order the expansions are listed in. One listed first has already run once,
+// before his step.
+func TestOtherMeepleStepsRunAfterSwampMan(t *testing.T) {
+	for _, tc := range []struct {
+		order         []string
+		before, after int
+	}{
+		{[]string{SmellySwampManExpansionID, "test-meeple-step"}, 0, 1},
+		{[]string{"test-meeple-step", SmellySwampManExpansionID}, 1, 2},
+	} {
+		b := fogBoardWith(t, tc.order...)
+		putTile(b, Coord{0, 0}, testCityCap, "")
+		placeAs(t, b, "p1", Coord{1, 0}, testFog.ID, 0)
+		require.Equal(t, PhaseSwampMan, b.Turn.Phase)
+		assert.Len(t, hookLines(t, b, "test-meeple-step"), tc.before, "order %v", tc.order)
+
+		require.NoError(t, b.PlaceSwampMan("p1", spot(0, 0, 0)))
+		assert.Equal(t, PhaseMeeple, b.Turn.Phase, "order %v", tc.order)
+		assert.Len(t, hookLines(t, b, "test-meeple-step"), tc.after, "order %v", tc.order)
+	}
+}
