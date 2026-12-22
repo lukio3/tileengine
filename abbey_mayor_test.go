@@ -35,7 +35,7 @@ func TestAbbeyMayorTiles(t *testing.T) {
 // What each road that ends on a tile with a city leads to, read tile by tile.
 func TestWhereRoadsEnd(t *testing.T) {
 	all := StarterCatalog()
-	for _, id := range []string{InnsCathedralsExpansionID, TradersBuildersExpansionID, HillsSheepExpansionID, BigTopExpansionID, AbbeyMayorExpansionID, PrincessDragonExpansionID, RiverExpansionID} {
+	for _, id := range []string{InnsCathedralsExpansionID, TradersBuildersExpansionID, HillsSheepExpansionID, BigTopExpansionID, AbbeyMayorExpansionID, BridgesCastlesExpansionID, PrincessDragonExpansionID, RiverExpansionID} {
 		e, err := GetExpansion(id)
 		require.NoError(t, err)
 		for _, tile := range e.Tiles {
@@ -44,6 +44,7 @@ func TestWhereRoadsEnd(t *testing.T) {
 	}
 	want := map[string]string{ // each road's zone, and the zones it meets
 		"am-5": "1:[0]", "am-6": "2:[0] 3:[1]",
+		"bc-bazaar-2": "1:[]", "bc-plain-3": "3:[1]", "bc-plain-4": "1:[0]",
 		"bt-circus-6": "2:[]", "bt-circus-7": "2:[]", "bt-circus-8": "2:[3] 3:[2]", "bt-circus-10": "3:[]", "bt-circus-11": "2:[3] 3:[2]",
 		"hs-hill-3": "1:[0]", "hs-vineyard-4": "2:[]",
 		"ic-inn-4": "1:[0]", "ic-plain-3": "1:[0] 2:[0]", "ic-plain-6": "1:[0]", "ic-plain-8": "1:[0]", "ic-plain-9": "2:[3] 3:[2]",

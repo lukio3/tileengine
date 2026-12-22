@@ -56,6 +56,8 @@
 //     moves on, pyramids of acrobats and a ringmistress for each player.
 //   - AbbeyMayorExpansion: a mayor, a messenger and a scarecrow for each player,
 //     each with a trick of his own, and a town hall that fits anywhere.
+//   - BridgesCastlesExpansion: bridges that carry a road across a tile, castles
+//     on small cities and barns where four fields meet.
 //
 // CatalogFor returns the tiles a game is played with, the catalog plus its
 // expansions; set GameBoard.TileCatalog from it after loading a saved game,
