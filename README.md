@@ -60,7 +60,8 @@ scored, final, err := b.EndTurn() // scores finished features, passes the turn o
 `EndTurn` returns the scoring for that turn and, on the last turn, the
 end-of-game scoring. `b.State` becomes `finished` and `b.Winners` is set.
 
-An expansion can hold up a turn for a player's choice; `b.Turn.Phase` is then
+Read `b.Turn` for whose turn it is next: an expansion can give the same player a
+second turn in a row (`b.Turn.Extra` is then set). An expansion can also hold up a turn for a player's choice; `b.Turn.Phase` is then
 `PhaseStep`, and `ValidMoves` and `DoMove` see to it. See
 [Expansions](#expansions).
 
@@ -335,6 +336,7 @@ optional hooks, run in the order the game lists its expansions:
 | `Step` | at each stage of a turn; can wait for a player's choice first | yes |
 | `Moves` | to list the expansion's own moves open now | no |
 | `Do` | when a player makes one of those moves | yes |
+| `ExtraTurn` | after a turn's scoring; can give the same player a second turn | its own state |
 | `PiecePlaced`, `PieceHome` | once a meeple has gone down, or gone back to its owner | its own state |
 | `GameEnd` | once, after the final scoring and before the winners are worked out | yes |
 

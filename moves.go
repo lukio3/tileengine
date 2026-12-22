@@ -170,8 +170,14 @@ func (gb *GameBoard) goOn(stage Stage, at int) (scored, final []ScoringEvent) {
 	return append(scored, more...), final
 }
 
-// passTurn passes play on, or ends the game, and starts the next turn.
+// passTurn passes play on, or ends the game, and starts the next turn. If an
+// expansion gives the same player another turn, it starts that instead.
 func (gb *GameBoard) passTurn() (scored, final []ScoringEvent) {
+	if gb.extraTurn() {
+		gb.Turn.Extra = true
+		return gb.startPlacing(0), nil
+	}
+	gb.Turn.Extra = false
 	gb.Turn.Phase = PhaseEnd
 	gb.turnStartEvents = nil
 	final = gb.AdvanceTurn()
@@ -180,6 +186,22 @@ func (gb *GameBoard) passTurn() (scored, final []ScoringEvent) {
 		scored = append(scored, gb.startPlacing(0)...)
 	}
 	return scored, final
+}
+
+// extraTurn asks every expansion whether the player who has just finished a
+// turn gets another.
+func (gb *GameBoard) extraTurn() bool {
+	if gb.Turn.Extra {
+		return false
+	}
+	again := false
+	for _, r := range gb.actingRules() {
+		if r.ExtraTurn != nil && r.ExtraTurn(gb) {
+			again = true
+		}
+	}
+	player := gb.Players[gb.Turn.PlayerID]
+	return again && player != nil && len(player.TileRack) > 0
 }
 
 // startPlacing moves a turn on from the draw phase to the place phase, once
