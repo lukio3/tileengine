@@ -406,6 +406,7 @@ optional hooks, run in the order the game lists its expansions:
 | `Step` | at each stage of a turn; can wait for a player's choice first | yes |
 | `Moves` | to list the expansion's own moves open now | no |
 | `Do` | when a player makes one of those moves | yes |
+| `Holds` | whether a player still has a tile of the expansion's own to place, so the game waits for it | no |
 | `ExtraTurn` | after a turn's scoring; can give the same player a second turn | its own state |
 | `PiecePlaced`, `PieceHome` | once a meeple has gone down, or gone back to its owner | its own state |
 | `BeforeFinal` | once, as the game ends, before the final scoring | yes |
@@ -444,6 +445,11 @@ for b.Turn.Phase == tileengine.PhaseStep {
 
 `AutoMove` makes the first, most harmless choice for a player who is away.
 
+An expansion can have tiles that never go in the draw pile (`Count: -1`) and are
+placed by a move of its own instead. Its `Holds` rule keeps such a player in the
+game once the pile and their rack are empty: the turn then waits in the place
+phase with an empty rack, for one of `ValidMoves`.
+
 An expansion can also give each player pieces of their own, beside their
 ordinary meeples, by listing them in `Pieces`:
 
@@ -452,7 +458,8 @@ Pieces: []tileengine.PieceKind{{ID: "big", PerPlayer: 1, Weight: 2}},
 ```
 
 `Weight` is how many ordinary meeples one counts as when players share a
-feature; the points stay the same. In every other way such a piece is a meeple:
+feature; the points stay the same. With 0 its owner scores only when nobody
+there has more, and a `Bystander` never does. In every other way such a piece is a meeple:
 it follows the same rules, `CanPlaceMeeple` is asked about it too, and it stands
 on the board as a `Meeple` with the kind's ID as its `Type`. A kind can have rules
 of its own, though: `Features` limits where it goes, `Joins` lets it into a

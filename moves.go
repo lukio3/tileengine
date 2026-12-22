@@ -102,11 +102,15 @@ func (gb *GameBoard) DoMove(m Move) (scored, final []ScoringEvent, err error) {
 	return append(scored, more...), final, nil
 }
 
-// AutoMove makes the first of ValidMoves in PhaseStep, for a server passing
-// the turn of a player who is away. The engine never calls it itself.
+// AutoMove makes the first of ValidMoves for a server passing the turn of a
+// player who is away, when the turn can't go on without one: in PhaseStep,
+// and in PhasePlace once their rack is empty. The engine never calls it
+// itself.
 func (gb *GameBoard) AutoMove() (m Move, scored, final []ScoringEvent, err error) {
 	moves := gb.ValidMoves()
-	if gb.Turn.Phase != PhaseStep || len(moves) == 0 {
+	p := gb.Players[gb.Turn.PlayerID]
+	emptyRack := gb.Turn.Phase == PhasePlace && p != nil && len(p.TileRack) == 0
+	if gb.Turn.Phase != PhaseStep && !emptyRack || len(moves) == 0 {
 		return Move{}, nil, nil, fmt.Errorf("the turn isn't waiting for a choice")
 	}
 	scored, final, err = gb.DoMove(moves[0])
@@ -200,8 +204,7 @@ func (gb *GameBoard) extraTurn() bool {
 			again = true
 		}
 	}
-	player := gb.Players[gb.Turn.PlayerID]
-	return again && player != nil && len(player.TileRack) > 0
+	return again && gb.hasTile(gb.Turn.PlayerID)
 }
 
 // startPlacing moves a turn on from the draw phase to the place phase, once

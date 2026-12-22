@@ -337,7 +337,9 @@ func tbGameEnd(gb *GameBoard) []ScoringEvent {
 	for _, kind := range GoodsKinds {
 		held := map[string]int{}
 		for pid, goods := range s.Goods {
-			held[pid] = goods[kind]
+			if goods[kind] > 0 {
+				held[pid] = goods[kind]
+			}
 		}
 		for _, pid := range gb.majorityOwners(held) {
 			if e := gb.award(pid, "goods_"+string(kind), goodsPoints, true); e != nil {
