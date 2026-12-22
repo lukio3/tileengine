@@ -10,11 +10,14 @@ package tileengine
 // because it is closed in between them, or because a long wall runs along it
 // without sharing a corner of the tile.
 
-// tileSet makes a catalog of tiles, keyed by ID, one of each.
+// tileSet makes a catalog of tiles, keyed by ID: one of each, unless its
+// Count says otherwise.
 func tileSet(list []Tile) map[string]Tile {
 	tiles := make(map[string]Tile, len(list))
 	for _, t := range list {
-		t.Count = 1
+		if t.Count == 0 {
+			t.Count = 1
+		}
 		tiles[t.ID] = t
 	}
 	return tiles

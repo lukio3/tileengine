@@ -31,8 +31,8 @@ go get github.com/lukio3/tileengine
 - **Turns:** turn order, tile racks with optional lookahead (see more than one
   tile ahead), draw pile, end of game.
 - **Expansions:** extra tiles and rules a game can switch on, including the
-  river expansion, the princess and dragon expansion, the Smelly Swamp Man, inns
-  and cathedrals, and traders and builders. See [Expansions](#expansions).
+  river, a princess and a dragon, inns and cathedrals, traders and builders,
+  sheep, and more. See [Expansions](#expansions).
 
 The feature names are only names. Call them whatever your game is about, and
 draw them however you like. Moon Tiles, a game built on tileengine, calls them
@@ -186,7 +186,7 @@ cfg.Expansions = []tileengine.ExpansionRef{tileengine.RiverExpansion().Ref()}
 b, err := tileengine.NewGame("ada", cfg) // error if an expansion isn't registered
 ```
 
-Five expansions come built in.
+These expansions come built in.
 
 **The river expansion** (`"river"`) is 12 tiles that are laid before any
 other.
@@ -333,6 +333,33 @@ them with goods in a city: 9 wine, 6 grain and 5 cloth.
 holds, and which meeple each builder and pig stands beside. The points come as
 `BonusScoringEvent`s, of kind `pig`, `goods_wine`, `goods_grain` and
 `goods_cloth`.
+
+**The hills and sheep expansion** (`"hills-sheep"`) is 18 tiles, 8 with a hill
+where geese graze and 8 with a vineyard, and a shepherd for each player.
+
+- **Shepherd:** `Shepherd` in each player's `Supply` goes in a field with
+  `PlacePiece`, instead of a meeple. Farmers may be there already, but no other
+  shepherd, and no farmer can join him later. He counts for nothing when players
+  share the field.
+- **Growing the flock:** as he goes down he draws a token from a bag of 18: 16
+  with 1 to 4 sheep, and 2 wolves. When his owner's tile carries his field on, the
+  turn waits in `PhaseStep` and they choose to draw again (`MoveGrow`) or to bring
+  the flock in (`MoveHerd`). A wolf sends every shepherd in the field home with
+  nothing.
+- **Bringing it in:** after the meeple step, every shepherd in the field scores a
+  point for each sheep of all the flocks there, and goes home. The player who
+  brought it in also scores a point for each tile with geese in the 3×3 square
+  round their shepherd. In an enclosed field there is no choice.
+- **Vineyards:** a finished monastery scores 3 more for each one in its 3×3
+  square.
+- **Hills:** a tile from the bag goes under each hill, unseen, and is out of the
+  game. When players tie for the most meeples in a feature, those with one on a
+  hill tile there win the tie.
+- Draws are worked out from the board and the hidden draw pile, so a game always
+  repeats. It works with any tile lookahead and alongside the other expansions.
+
+`HillsSheep` returns the expansion's saved state: the flocks, and the last token
+drawn. The points come as `BonusScoringEvent`s, of kind `sheep` and `geese`.
 
 To write your own, fill in an `Expansion` with its tiles and any
 `ExpansionRules`, and call `RegisterExpansion` at init time. The rules are
