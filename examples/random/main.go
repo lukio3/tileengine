@@ -5,6 +5,7 @@
 //	go run ./examples/random -players 3 -seed 7 -expansions river
 //	go run ./examples/random -players 3 -seed 7 -expansions princess-dragon
 //	go run ./examples/random -players 3 -seed 7 -expansions smelly-swamp-man
+//	go run ./examples/random -players 3 -seed 7 -expansions inns-cathedrals
 package main
 
 import (
@@ -76,13 +77,20 @@ func main() {
 			must(b.PlaceSwampMan(pid, spots[rng.Intn(len(spots))]))
 		}
 
-		switch knights, fairy, swamp := b.ValidPrincessRemovals(), b.ValidFairyMoves(), b.ValidSwampManMoves(); {
+		knights, fairy, swamp := b.ValidPrincessRemovals(), b.ValidFairyMoves(), b.ValidSwampManMoves()
+		// Inns and cathedrals: a big meeple may go down instead of an
+		// ordinary one.
+		big := b.ValidPiecePlacements()[tileengine.BigMeeple]
+		switch {
 		case len(swamp) > 0 && rng.Float64() < 0.5:
 			must(b.MoveSwampMan(pid, swamp[rng.Intn(len(swamp))]))
 		case len(knights) > 0 && rng.Float64() < 0.5:
 			must(b.PrincessRemoveKnight(pid, knights[rng.Intn(len(knights))]))
 		case len(fairy) > 0 && rng.Float64() < 0.1:
 			must(b.MoveFairy(pid, fairy[rng.Intn(len(fairy))]))
+		case len(big) > 0 && rng.Float64() < 0.1:
+			s := big[rng.Intn(len(big))]
+			must(b.PlacePiece(pid, tileengine.BigMeeple, s.Coord, s.ZoneIndex))
 		default:
 			// With a magic portal, a meeple may go on any tile in play.
 			if spots := b.ValidMeepleSpots; len(spots) > 0 {
@@ -105,7 +113,8 @@ func main() {
 // printBoard draws one character per tile: M monastery, C city, ~ river,
 // + road, . field. With the princess and dragon expansion, D marks the
 // dragon, F the fairy and V a volcano. With the Smelly Swamp Man, S marks his
-// tile and # a fog tile.
+// tile and # a fog tile. With inns and cathedrals, I marks a tile with an inn
+// and K one with a cathedral.
 func printBoard(b *tileengine.GameBoard) {
 	state, err := b.PrincessDragon()
 	must(err)
@@ -148,10 +157,18 @@ func symbol(t tileengine.Tile, ok bool) string {
 		return " "
 	}
 	has := map[tileengine.Feature]bool{}
+	marked := map[tileengine.BonusType]bool{}
 	for _, z := range t.Zones {
 		has[z.Type] = true
+		if z.Bonus != nil {
+			marked[z.Bonus.Type] = true
+		}
 	}
 	switch {
+	case marked[tileengine.BonusCathedral]:
+		return "K"
+	case marked[tileengine.BonusInn]:
+		return "I"
 	case has[tileengine.FeatureMonastery]:
 		return "M"
 	case has[tileengine.FeatureCity]:
