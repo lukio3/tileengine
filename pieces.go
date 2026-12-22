@@ -1,0 +1,215 @@
+package tileengine
+
+import (
+	"fmt"
+	"slices"
+)
+
+// OrdinaryMeeple is the Meeple.Type of the meeples every player has
+// (GameConfig.MeeplesPerPlayer of them, counted in Player.Meeples). The
+// other types are the IDs of the PieceKinds a game's expansions add.
+const OrdinaryMeeple = "default"
+
+// PieceKind is a kind of meeple an expansion gives each player, beside
+// their ordinary ones, such as a big meeple that counts as two. It follows
+// every rule an ordinary meeple does: it claims the same features, is sent
+// home by the same things, and earns the same points. Only its strength
+// when players share a feature differs.
+//
+// Each player's pieces in hand are in Player.Supply, by kind. PlacePiece
+// puts one on the board as a Meeple with the kind's ID as its Type, and
+// when it comes home it goes back to Supply, not to Player.Meeples.
+type PieceKind struct {
+	// ID names the kind, for example "big". It is saved with each piece, so
+	// it must not change once games have been played with it.
+	ID string
+	// PerPlayer is how many each player starts with, from 1.
+	PerPlayer int
+	// Weight is how many ordinary meeples one counts as when working out
+	// who has the most in a feature, from 1. It doesn't change the points.
+	Weight int
+}
+
+// validatePieceKinds checks the pieces an expansion declares.
+func validatePieceKinds(kinds []PieceKind) error {
+	seen := make(map[string]bool, len(kinds))
+	for _, k := range kinds {
+		switch {
+		case k.ID == "":
+			return fmt.Errorf("a piece kind has no ID")
+		case k.ID == OrdinaryMeeple:
+			return fmt.Errorf("piece kind '%s': the name is taken by ordinary meeples", k.ID)
+		case seen[k.ID]:
+			return fmt.Errorf("piece kind '%s' is listed more than once", k.ID)
+		case k.PerPlayer < 1:
+			return fmt.Errorf("piece kind '%s': PerPlayer must be 1 or more, not %d", k.ID, k.PerPlayer)
+		case k.Weight < 1:
+			return fmt.Errorf("piece kind '%s': Weight must be 1 or more, not %d", k.ID, k.Weight)
+		}
+		seen[k.ID] = true
+	}
+	return nil
+}
+
+// pieceKinds lists the kinds the game's expansions add, in the order the
+// game lists its expansions. Like actingRules, it is empty for a game whose
+// expansions can't be found.
+func (gb *GameBoard) pieceKinds() []PieceKind {
+	expansions, err := gameExpansions(gb.Config)
+	if err != nil {
+		return nil
+	}
+	var kinds []PieceKind
+	for _, e := range expansions {
+		kinds = append(kinds, e.Pieces...)
+	}
+	return kinds
+}
+
+// dealPieces gives every player the pieces the game's expansions add.
+func (gb *GameBoard) dealPieces() {
+	kinds := gb.pieceKinds()
+	if len(kinds) == 0 {
+		return
+	}
+	for _, p := range gb.Players {
+		p.Supply = make(map[string]int, len(kinds))
+		for _, k := range kinds {
+			p.Supply[k.ID] = k.PerPlayer
+		}
+	}
+}
+
+// meepleStrength adds up each player's active meeples in group for the
+// majority: an ordinary meeple, or one of a kind the game doesn't know,
+// counts 1, and any other counts its kind's Weight.
+func (gb *GameBoard) meepleStrength(group *FeatureGroup) map[string]int {
+	strength := map[string]int{}
+	var kinds []PieceKind
+	for _, m := range group.Meeples {
+		if !m.Active {
+			continue
+		}
+		weight := 1
+		if m.Type != OrdinaryMeeple {
+			if kinds == nil {
+				kinds = gb.pieceKinds()
+			}
+			if i := slices.IndexFunc(kinds, func(k PieceKind) bool { return k.ID == m.Type }); i >= 0 {
+				weight = kinds[i].Weight
+			}
+		}
+		strength[m.PlayerID] += weight
+	}
+	return strength
+}
+
+// inHand is how many pieces of this kind the player has left to place.
+func (p *Player) inHand(kind string) int {
+	if kind == OrdinaryMeeple {
+		return p.Meeples
+	}
+	return p.Supply[kind]
+}
+
+// sendHome takes m off the board and gives it back to its owner, to
+// whichever supply it came from.
+func (gb *GameBoard) sendHome(m *Meeple) {
+	m.Active = false
+	owner, ok := gb.Players[m.PlayerID]
+	if !ok {
+		return
+	}
+	if _, special := owner.Supply[m.Type]; special {
+		owner.Supply[m.Type]++
+	} else {
+		owner.Meeples++
+	}
+}
+
+// CanPlacePieceAt is CanPlaceMeepleAt for a piece of any kind: the ID of a
+// PieceKind one of the game's expansions adds, or OrdinaryMeeple. The rules
+// are the same for all of them, but each needs one of its own kind in hand.
+func (gb *GameBoard) CanPlacePieceAt(playerID, kind string, coord Coord, zoneIndex int) error {
+	if !gb.IsPlayersTurn(playerID) {
+		return fmt.Errorf("not your turn")
+	}
+	if gb.Turn.Phase != PhaseMeeple {
+		return fmt.Errorf("not in meeple phase")
+	}
+
+	player, ok := gb.Players[playerID]
+	if !ok {
+		return fmt.Errorf("invalid player ID")
+	}
+	if player.inHand(kind) <= 0 {
+		if kind == OrdinaryMeeple {
+			return fmt.Errorf("no meeples left")
+		}
+		if _, known := player.Supply[kind]; !known {
+			return fmt.Errorf("this game has no piece of kind '%s'", kind)
+		}
+		return fmt.Errorf("no piece of kind '%s' left", kind)
+	}
+	return gb.canClaim(playerID, coord, zoneIndex)
+}
+
+// PlacePiece is PlaceMeeple for a piece of any kind: the ID of a PieceKind
+// one of the game's expansions adds, or OrdinaryMeeple. Like PlaceMeeple it
+// ends the turn's meeple step, so only one piece goes down each turn.
+func (gb *GameBoard) PlacePiece(playerID, kind string, coord Coord, zoneIndex int) error {
+	if err := gb.CanPlacePieceAt(playerID, kind, coord, zoneIndex); err != nil {
+		return err
+	}
+	gb.Meeples = append(gb.Meeples, &Meeple{
+		PlayerID:  playerID,
+		ZoneIndex: zoneIndex,
+		Coord:     coord,
+		Type:      kind,
+		Active:    true,
+	})
+	if player := gb.Players[playerID]; kind == OrdinaryMeeple {
+		player.Meeples--
+	} else {
+		player.Supply[kind]--
+	}
+
+	// Clear the last placed tile since meeple phase is complete
+	gb.LastPlacedTile = nil
+
+	// Move to score phase - turn advancement will be handled by AutoAdvanceTurn()
+	gb.Turn.Phase = PhaseScore
+	return nil
+}
+
+// ValidPiecePlacements lists, for each kind of piece an expansion adds that
+// the current player has in hand, every spot where they may put one now, on
+// the tile just placed first and then on any other tile an expansion opens
+// up. PlacePiece accepts exactly these for each kind. Ordinary meeples
+// aren't in it: GetValidMeeplePlacementsForPlayer lists theirs, and is empty
+// when the player has only special pieces left. It is nil when there is
+// nowhere to put a piece, or none to put.
+func (gb *GameBoard) ValidPiecePlacements() map[string][]MeepleSpot {
+	if gb.State != GameStatePlaying || gb.Turn.Phase != PhaseMeeple {
+		return nil
+	}
+	player, ok := gb.Players[gb.Turn.PlayerID]
+	if !ok {
+		return nil
+	}
+	var out map[string][]MeepleSpot
+	var spots []MeepleSpot
+	for kind, left := range player.Supply {
+		if left <= 0 {
+			continue
+		}
+		if out == nil { // every kind may go on the same spots
+			if spots = gb.openMeepleSpots(); len(spots) == 0 {
+				return nil
+			}
+			out = make(map[string][]MeepleSpot, len(player.Supply))
+		}
+		out[kind] = slices.Clone(spots)
+	}
+	return out
+}

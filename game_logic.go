@@ -440,7 +440,7 @@ type Meeple struct {
 	PlayerID  string `json:"playerId"`
 	ZoneIndex int    `json:"zoneIndex"`
 	Coord     Coord  `json:"coord"`
-	Type      string `json:"type"`
+	Type      string `json:"type"` // OrdinaryMeeple, or the ID of an expansion's PieceKind
 	Active    bool   `json:"active"`
 }
 
@@ -471,8 +471,12 @@ type Player struct {
 	Color       string     `json:"color"`
 	InGameScore int        `json:"inGameScore"` // Accumulates during gameplay
 	TotalScore  int        `json:"totalScore"`  // InGameScore + end-game points
-	Meeples     int        `json:"meeples"`
+	Meeples     int        `json:"meeples"`     // ordinary meeples in hand
 	TileRack    []Tile     `json:"tileRack"`
+	// Supply is the pieces in hand of each PieceKind the game's expansions
+	// add, by the kind's ID. StartGame fills it; it is left out of the JSON
+	// in a game without any, so those save exactly as before.
+	Supply map[string]int `json:"supply,omitempty"`
 }
 
 type TurnPhase string
@@ -544,6 +548,11 @@ type GameBoard struct {
 	// where they may move him instead of a meeple (ValidSwampManMoves).
 	SwampManSpots []MeepleSpot `json:"validSwampManSpots,omitempty"`
 	SwampManMoves []MeepleSpot `json:"validSwampManMoves,omitempty"`
+	// PiecePlacements is where the current player may put each kind of
+	// piece an expansion adds (ValidPiecePlacements), filled in the same
+	// way. ValidMeeplePlacements and ValidMeepleSpots are for ordinary
+	// meeples only, so a player may have moves here when those are empty.
+	PiecePlacements map[string][]MeepleSpot `json:"validPiecePlacements,omitempty"`
 	// ExpansionState is each expansion's own saved state, keyed by
 	// expansion ID, for expansions whose rules keep track of something
 	// beyond tiles and meeples. Expansions read and write it with
@@ -760,8 +769,9 @@ func (gb *GameBoard) featuresInBoardOrder() []*FeatureGroup {
 	return groups
 }
 
-// majorityOwners lists the players with the most meeples in meepleCounts,
-// in turn order, so tied owners are always scored in the same order.
+// majorityOwners lists the players with the most meeples in meepleCounts
+// (see meepleStrength), in turn order, so tied owners are always scored in
+// the same order.
 func (gb *GameBoard) majorityOwners(meepleCounts map[string]int) []string {
 	max := 0
 	for _, count := range meepleCounts {
@@ -1460,21 +1470,12 @@ func (gb *GameBoard) IsPlayersTurn(playerID string) bool {
 // An expansion's MeepleTiles rule may also let them use other tiles this
 // turn; on those, the zone's feature must not be finished either.
 func (gb *GameBoard) CanPlaceMeepleAt(playerID string, coord Coord, zoneIndex int) error {
-	if !gb.IsPlayersTurn(playerID) {
-		return fmt.Errorf("not your turn")
-	}
-	if gb.Turn.Phase != PhaseMeeple {
-		return fmt.Errorf("not in meeple phase")
-	}
+	return gb.CanPlacePieceAt(playerID, OrdinaryMeeple, coord, zoneIndex)
+}
 
-	player, ok := gb.Players[playerID]
-	if !ok {
-		return fmt.Errorf("invalid player ID")
-	}
-	if player.Meeples <= 0 {
-		return fmt.Errorf("no meeples left")
-	}
-
+// canClaim is the part of CanPlaceMeepleAt that is about the spot, not
+// about the player's turn or the pieces they have in hand.
+func (gb *GameBoard) canClaim(playerID string, coord Coord, zoneIndex int) error {
 	tile, exists := gb.tileMap[coord]
 	if !exists {
 		return fmt.Errorf("no tile at given coordinate")
@@ -1801,25 +1802,11 @@ func (gb *GameBoard) EndTurn() (scored, final []ScoringEvent, err error) {
 	return scored, final, nil
 }
 
+// PlaceMeeple puts one of playerID's ordinary meeples on zone zoneIndex of
+// the tile at coord, which ends the turn's meeple step. See CanPlaceMeepleAt
+// for where it may go, and PlacePiece for other kinds of piece.
 func (gb *GameBoard) PlaceMeeple(coord Coord, zoneIndex int, playerID string) error {
-	if err := gb.CanPlaceMeepleAt(playerID, coord, zoneIndex); err != nil {
-		return err
-	}
-	gb.Meeples = append(gb.Meeples, &Meeple{
-		PlayerID:  playerID,
-		ZoneIndex: zoneIndex,
-		Coord:     coord,
-		Type:      "default",
-		Active:    true,
-	})
-	gb.Players[playerID].Meeples--
-
-	// Clear the last placed tile since meeple phase is complete
-	gb.LastPlacedTile = nil
-
-	// Move to score phase - turn advancement will be handled by AutoAdvanceTurn()
-	gb.Turn.Phase = PhaseScore
-	return nil
+	return gb.PlacePiece(playerID, OrdinaryMeeple, coord, zoneIndex)
 }
 
 // DiscardTile discards a specific tile from the player's rack and replaces it with a new one from the draw pile
@@ -1988,6 +1975,7 @@ func (gb *GameBoard) GameStateResponse() *GameBoard {
 		PrincessRemovals:      gb.ValidPrincessRemovals(),
 		SwampManSpots:         gb.ValidSwampManSpots(),
 		SwampManMoves:         gb.ValidSwampManMoves(),
+		PiecePlacements:       gb.ValidPiecePlacements(),
 	}
 }
 
@@ -2015,7 +2003,9 @@ type GameStateDelta struct {
 
 // NewGameStateDelta creates a compact delta for replay storage.
 // Tiles array is omitted (63% of full state) - the FE accumulates tiles
-// from PlacedTile deltas. DrawPile, ValidPlacements, Config, Order, and
+// from PlacedTile deltas. actionType is the name of the call that was just
+// made: "PlaceTile" fills in PlacedTile, and "PlaceMeeple" or "PlacePiece"
+// fills in PlacedMeeple. DrawPile, ValidPlacements, Config, Order, and
 // CreatorID are also omitted (not needed for replay rendering). The
 // expansions' saved state is carried whole, when the board has any.
 func (gb *GameBoard) NewGameStateDelta(actionType string) *GameStateDelta {
@@ -2042,7 +2032,7 @@ func (gb *GameBoard) NewGameStateDelta(actionType string) *GameStateDelta {
 				}
 			}
 		}
-	case "PlaceMeeple":
+	case "PlaceMeeple", "PlacePiece":
 		if len(gb.Meeples) > 0 {
 			delta.PlacedMeeple = gb.Meeples[len(gb.Meeples)-1]
 		}
@@ -2112,6 +2102,8 @@ func (gb *GameBoard) StartGame() error {
 	}
 	gb.Index = 0
 	gb.Turn.PlayerID = gb.Order[0]
+
+	gb.dealPieces()
 
 	// Expansions set up their part of the board and pile before anyone is
 	// dealt a tile.
@@ -2352,12 +2344,7 @@ func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
 		}
 
 		// Determine majority ownership
-		meepleCounts := map[string]int{}
-		for _, m := range group.Meeples {
-			if m.Active {
-				meepleCounts[m.PlayerID]++
-			}
-		}
+		meepleCounts := gb.meepleStrength(group)
 
 		if len(meepleCounts) == 0 {
 			continue // no meeples → no one scores
@@ -2438,8 +2425,7 @@ func (gb *GameBoard) ScoreCompletedFeatures() []ScoringEvent {
 		// Return all meeples in the group
 		for _, m := range group.Meeples {
 			if m.Active {
-				m.Active = false
-				gb.Players[m.PlayerID].Meeples++
+				gb.sendHome(m)
 			}
 		}
 
@@ -2493,12 +2479,7 @@ func (gb *GameBoard) ScoreIncompleteFeatures() []ScoringEvent {
 		}
 
 		// Only score features that are incomplete but have meeples
-		meepleCounts := map[string]int{}
-		for _, m := range group.Meeples {
-			if m.Active {
-				meepleCounts[m.PlayerID]++
-			}
-		}
+		meepleCounts := gb.meepleStrength(group)
 		if len(meepleCounts) == 0 {
 			continue
 		}
@@ -2942,7 +2923,7 @@ func (gb *GameBoard) GetValidPlacementsForPlayer() map[string][]ValidPlacement {
 }
 
 // GetValidMeeplePlacementsForPlayer lists the zones of the tile just placed
-// where the current player may put a meeple, by the same rules as
+// where the current player may put an ordinary meeple, by the same rules as
 // CanPlaceMeepleAt. River zones are never listed.
 func (gb *GameBoard) GetValidMeeplePlacementsForPlayer() []int {
 	// Only calculate if game is playing and in meeple phase
@@ -2955,7 +2936,12 @@ func (gb *GameBoard) GetValidMeeplePlacementsForPlayer() []int {
 	if !exists || player.Meeples <= 0 {
 		return nil
 	}
+	return gb.openMeepleZones()
+}
 
+// openMeepleZones lists the zones of the tile just placed that the current
+// player may claim, whatever pieces they have in hand.
+func (gb *GameBoard) openMeepleZones() []int {
 	// Must have a last placed tile
 	if gb.LastPlacedTile == nil {
 		return nil

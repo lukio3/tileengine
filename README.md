@@ -24,7 +24,8 @@ go get github.com/lukio3/tileengine
   scores and can't be claimed.
 - **Meeples:** one per feature (you can't claim a feature someone already
   holds), majority wins when features merge, and they come back when a feature
-  is scored.
+  is scored. An expansion can give players other pieces that count as more than
+  one.
 - **Scoring:** finished features during play, unfinished ones and fields at the
   end, winners and ties. Every point value is a setting.
 - **Turns:** turn order, tile racks with optional lookahead (see more than one
@@ -291,6 +292,28 @@ An expansion that gives a turn a step of its own before the meeple step
 calls `ReachMeepleStep` when it hands the turn back, so other expansions'
 `MeepleStep` rules run then.
 
+An expansion can also give each player pieces of their own, beside their
+ordinary meeples, by listing them in `Pieces`:
+
+```go
+Pieces: []tileengine.PieceKind{{ID: "big", PerPlayer: 1, Weight: 2}},
+```
+
+`Weight` is how many ordinary meeples one counts as when players share a
+feature; the points stay the same. In every other way such a piece is a meeple:
+it follows the same rules, `CanPlaceMeeple` is asked about it too, and it stands
+on the board as a `Meeple` with the kind's ID as its `Type`. What differs is how
+it is held and placed:
+
+- Each player's pieces in hand are in `Player.Supply`, by kind, and go back
+  there when they come home. `Player.Meeples` counts ordinary meeples only.
+- `PlacePiece(pid, "big", coord, zone)` puts one down instead of a meeple.
+  `ValidPiecePlacements` lists where each kind in hand may go, and
+  `GameStateResponse` carries it as `validPiecePlacements`.
+- `validMeeplePlacements` and `validMeepleSpots` still list ordinary meeples'
+  spots only. A player with none of those left may have a piece to place, so
+  don't skip the meeple step on those lists alone.
+
 Points that `TurnStart` gives come back at the end of `EndTurn`'s scored
 list; `FeatureScored`'s follow the feature they belong to.
 
@@ -316,7 +339,8 @@ An expansion that keeps track of something beyond tiles and meeples saves it
 in `expansionState`, keyed by the expansion's ID; it is there only when an
 expansion has saved something, so other games save exactly as before.
 `GameStateResponse` and `NewGameStateDelta` carry it too. Expansions read and
-write it with `LoadExpansionState` and `SaveExpansionState`.
+write it with `LoadExpansionState` and `SaveExpansionState`. In the same way,
+each player's `supply` is there only in a game whose expansions add pieces.
 
 Saves made before expansions existed load the same way. The older line,
 `b.TileCatalog = tileengine.MustGetTileCatalog(b.Config.TileCatalogID).Tiles`,
