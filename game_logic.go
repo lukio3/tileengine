@@ -1522,8 +1522,36 @@ func (gb *GameBoard) AreAllTileRacksEmpty() bool {
 	return true
 }
 
+// passPlay moves Index and the turn on to the next player. In a game under
+// way, players with no tile are skipped: once the draw pile is empty, a
+// player holding several tiles (see GameConfig.TileLookahead) can still have
+// some when others have none left. A player with no tile draws first if the
+// pile has any, which it can only when an expansion has put tiles back in it.
+func (gb *GameBoard) passPlay() {
+	next := (gb.Index + 1) % len(gb.Order)
+	if gb.State == GameStatePlaying {
+		for i := range gb.Order {
+			at := (next + i) % len(gb.Order)
+			p := gb.Players[gb.Order[at]]
+			if p == nil {
+				continue
+			}
+			if len(p.TileRack) == 0 {
+				gb.FillPlayerTileRack(gb.Order[at])
+			}
+			if len(p.TileRack) > 0 {
+				next = at
+				break
+			}
+		}
+	}
+	gb.Index = next
+	gb.Turn.PlayerID = gb.Order[next]
+}
+
 // AdvanceTurn moves the turn on one phase, and from the end of a turn to
-// the next player (or to the end of the game, whose scoring it returns).
+// the next player who has a tile (or, when no one has, to the end of the
+// game, whose scoring it returns).
 // Points an expansion gives as a turn begins are scored but only reported
 // by EndTurn and DiscardUnplayableTile, so pass play with those.
 func (gb *GameBoard) AdvanceTurn() []ScoringEvent {
@@ -1553,8 +1581,7 @@ func (gb *GameBoard) AdvanceTurn() []ScoringEvent {
 		}
 
 		// Move to next player
-		gb.Index = (gb.Index + 1) % len(gb.Order)
-		gb.Turn.PlayerID = gb.Order[gb.Index]
+		gb.passPlay()
 		gb.Turn.Phase = PhaseDraw
 		gb.turnStart(gb.Turn.PlayerID)
 	}
@@ -1711,8 +1738,8 @@ func sameShape(a, b Tile) bool {
 
 // EndTurn finishes the current player's turn once their tile is down,
 // whether or not they placed a meeple: it scores any features the turn
-// finished, then passes play to the next player (straight to their place
-// phase) or, when every rack is empty, ends the game.
+// finished, then passes play to the next player who has a tile (straight to
+// their place phase) or, when every rack is empty, ends the game.
 //
 // scored holds this turn's scoring, followed by any points an expansion
 // gives as the next player's turn begins; final holds the end-of-game
@@ -1774,8 +1801,8 @@ func (gb *GameBoard) DiscardTile(playerID string, tileID string) error {
 
 // DiscardUnplayableTile discards a tile that fits nowhere and replaces it
 // from the draw pile, like DiscardTile. If the draw pile is empty, so the
-// rack is left empty, the turn passes to the next player instead, or the
-// game ends if no one has a tile left.
+// rack is left empty, the turn passes to the next player who has a tile
+// instead, or the game ends if no one has one left.
 //
 // As with EndTurn, scored holds any points an expansion gives as the next
 // player's turn begins (the fairy's), and final holds the end-of-game
