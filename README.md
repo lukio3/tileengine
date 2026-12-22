@@ -312,6 +312,7 @@ optional hooks, run in the order the game lists its expansions:
 | `FeatureScored` | for each scored feature, before its meeples go home | yes |
 | `FeaturePoints` | just before a city, road or monastery's points are given; returns the points | no |
 | `MeepleStep` | each time a turn reaches its meeple step; can add a step first | yes |
+| `GameEnd` | once, after the final scoring and before the winners are worked out | yes |
 
 When `MeepleTiles` opens up other tiles, `GetValidMeepleSpotsForPlayer` (and
 the board's `validMeepleSpots`) lists every legal spot as a coordinate and
@@ -349,7 +350,8 @@ A `FeaturePoints` rule that adds points should leave a 0 at 0, so a feature that
 another expansion has made worthless stays worthless whichever is listed first.
 
 Points that `TurnStart` gives come back at the end of `EndTurn`'s scored
-list; `FeatureScored`'s follow the feature they belong to.
+list; `FeatureScored`'s follow the feature they belong to, and `GameEnd`'s come
+last of all.
 
 ## Saving and loading
 
